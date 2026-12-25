@@ -374,7 +374,7 @@ function MarketMap({ monitor }: { monitor: Monitor }) {
                 <button
                   key={market.id}
                   className="tile"
-                  style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h, background: fill(market) }}
+                  style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h, background: fill(market), padding: tiny ? 0 : undefined }}
                   onClick={() => monitor.openMarket(market.id)}
                   onPointerMove={(event) => {
                     const box = frame!.getBoundingClientRect();
