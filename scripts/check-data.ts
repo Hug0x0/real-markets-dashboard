@@ -5,7 +5,7 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { CollectorClient, pool } from "../collector/client.ts";
-import type { RawAsset, RawMarket } from "../collector/fetch.ts";
+import { liquidationKey, type RawAsset, type RawLiquidation, type RawMarket } from "../collector/fetch.ts";
 import { DAY_MS, HOUR_MS, fetchTrades, tradeKey } from "../collector/trades.ts";
 import type { DailyFile, FlowsFile, HourlyFile, LiquidationRecord, Manifest, OiFile } from "../src/history-types.ts";
 
@@ -54,11 +54,11 @@ check("liquidations and OI snapshots are present", read<LiquidationRecord[]>("li
 
 // Privacy: the only 32-byte hex values allowed in the files are market IDs.
 const files = (dir: string): string[] => readdirSync(dir).flatMap((name) => (statSync(join(dir, name)).isDirectory() ? files(join(dir, name)) : [join(dir, name)]));
-const published = files(DIR);
+const publishedFiles = files(DIR);
 const marketIds = new Set(Object.keys(daily.markets));
 const foreign = new Set<string>();
 let accountFields = 0;
-for (const file of published) {
+for (const file of publishedFiles) {
   const text = readFileSync(file, "utf8");
   for (const [id] of text.matchAll(/0x[0-9a-f]{16,}/gi)) if (!marketIds.has(id)) foreign.add(id);
   if (/account_?id|liquidator|buyer|seller|requested_by/i.test(text)) accountFields += 1;
@@ -67,9 +67,15 @@ for (const file of published) {
 const client = new CollectorClient();
 const [markets, assets] = await Promise.all([client.all<RawMarket>("/api/v1/markets"), client.all<RawAsset>("/api/v1/assets")]);
 for (const asset of assets.items) foreign.delete(asset.id);
-check("no account ID is published", foreign.size === 0 && accountFields === 0, `${published.length} files, ${foreign.size} unknown IDs, ${accountFields} account fields`);
+check("no account ID is published", foreign.size === 0 && accountFields === 0, `${publishedFiles.length} files, ${foreign.size} unknown IDs, ${accountFields} account fields`);
 
 // Against the API
+const published = read<LiquidationRecord[]>("liquidations.json");
+const liquidations = (await client.all<RawLiquidation>("/api/v1/liquidations")).items.filter((item) => item.created_at_ms <= manifest.generatedAtMs - 60_000);
+const stored = new Map(published.map((item) => [`${item.id}:${item.marketId}`, item]));
+const absent = liquidations.filter((item) => !stored.has(liquidationKey(item)));
+const [storedValue, apiValue] = [total(liquidations.map((item) => stored.get(liquidationKey(item))?.value ?? 0)), total(liquidations.map((item) => Number(item.filled_value ?? 0)))];
+check("every liquidation is present with its value", absent.length === 0 && near(storedValue, apiValue, TOLERANCE), `${liquidations.length} rows, stored $${storedValue.toFixed(2)}, API $${apiValue.toFixed(2)}, ${absent.length} missing`);
 const missing = markets.items.filter((market) => !daily.markets[market.id]);
 check("every live market is present", missing.length === 0, missing.length ? `missing ${missing.map((market) => market.symbol).join(", ")}` : `${markets.items.length} markets`);
 const nvda = markets.items.find((market) => market.symbol.startsWith("NVDA"));
