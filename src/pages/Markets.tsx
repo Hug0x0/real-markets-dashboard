@@ -5,7 +5,7 @@ import { Empty } from "../charts";
 import { Info } from "../components/Card";
 import { ClassTag, MarketCell, rowLink } from "../components/Market";
 import type { MarketInfo, Monitor } from "../context";
-import { count, pct, price, ratio, trendClass, usd } from "../format";
+import { count, pct, price, ratio, trendClass, usd, shortDate } from "../format";
 
 type Column = ScreenerMetric | "listed" | "leverage" | "oiLimit";
 type Row = MarketInfo & { row: MarketRow };
@@ -136,7 +136,7 @@ export function Markets({ monitor }: { monitor: Monitor }) {
                     </td>
                     <td className={trendClass(row.fundingRate)}>{pct(row.fundingRate, 4)}</td>
                     <td>{leverage === null ? "—" : `${leverage}×`}</td>
-                    <td className="muted">{market.createdAtMs ? new Date(market.createdAtMs).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "—"}</td>
+                    <td className="muted">{market.createdAtMs ? shortDate(market.createdAtMs) : "—"}</td>
                   </tr>
                 );
               })}

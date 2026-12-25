@@ -367,7 +367,7 @@ function MarketMap({ monitor }: { monitor: Monitor }) {
           <div className="treemap" style={{ height }}>
             {shown.map((market, index) => {
               const rect = rects[index];
-              const tiny = rect.w < 40 || rect.h < 24;
+              const tiny = rect.w < market.base.length * 9 + 14 || rect.h < 24;
               const row = market.row!;
               return (
                 <button
