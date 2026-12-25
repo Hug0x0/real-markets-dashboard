@@ -190,7 +190,7 @@ function FlowBars({ points }: { points: FlowPoint[] }) {
           );
         })}
         {timeTicks(points, plotW).map(({ point, index }) => (
-          <text key={point.start} className="axis" x={PAD.left + slot * index + slot / 2} y={HEIGHT - 6} textAnchor="middle">
+          <text key={point.start} className="axis" x={Math.min(width - 18, PAD.left + slot * index + slot / 2)} y={HEIGHT - 6} textAnchor="middle">
             {hourLabel(point.start)}
           </text>
         ))}
@@ -248,7 +248,7 @@ function CvdLine({ points }: { points: FlowPoint[] }) {
         <path d={area} fill={tone} opacity={0.14} />
         <path d={line} fill="none" stroke={tone} strokeWidth={2} strokeLinejoin="round" />
         {timeTicks(points, plotW).map(({ point, index }) => (
-          <text key={point.start} className="axis" x={x(index)} y={HEIGHT - 6} textAnchor="middle">
+          <text key={point.start} className="axis" x={Math.min(width - 18, x(index))} y={HEIGHT - 6} textAnchor="middle">
             {hourLabel(point.start)}
           </text>
         ))}
