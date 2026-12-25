@@ -111,7 +111,10 @@ export function SearchDialog({ markets, onClose, onPage, onMarket }: SearchProps
     onClose();
     item.run();
   };
-  useEffect(() => list.current?.children[active]?.scrollIntoView({ block: "nearest" }), [active]);
+  // Braces matter: recent Chrome returns a promise from scrollIntoView, which React would call as a cleanup.
+  useEffect(() => {
+    list.current?.children[active]?.scrollIntoView({ block: "nearest" });
+  }, [active]);
 
   return (
     <div className="search-overlay" onPointerDown={(event) => event.target === event.currentTarget && onClose()}>
