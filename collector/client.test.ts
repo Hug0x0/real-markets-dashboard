@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CollectorClient, HttpError, backoffDelay, pool } from "./client.ts";
+import { MIN_INTERVAL_MS, CollectorClient, HttpError, backoffDelay, pool } from "./client.ts";
 import { HOUR_MS, SETTLE_MS, fetchTrades, packSlice, planSlices, type RawTrade } from "./trades.ts";
 
 function fake(responses: (() => Response)[]) {
@@ -64,5 +64,15 @@ describe("pool", () => {
     });
     expect(peak).toBe(2);
     await expect(pool([1, 2], 1, async () => Promise.reject(new Error("no")))).rejects.toThrow("no");
+  });
+});
+
+describe("request pacing", () => {
+  it("starts at most one request every 100 ms, even when many are asked for at once", async () => {
+    const starts: number[] = [];
+    const client = new CollectorClient("https://example.test", async () => (starts.push(performance.now()), Response.json({ data: [] })));
+    await Promise.all(Array.from({ length: 4 }, () => client.json("/x")));
+    expect(starts).toHaveLength(4);
+    expect(starts[3] - starts[0]).toBeGreaterThan(MIN_INTERVAL_MS * 3 - 25);
   });
 });

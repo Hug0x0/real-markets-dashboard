@@ -1,6 +1,6 @@
 /**
  * npm run collect                     fetch what is missing, then rebuild public/data
- * npm run collect -- --concurrency 4  gentler on the API
+ * npm run collect -- --concurrency 24 more connections, for a lossy network (still 10 requests/s at most)
  * npm run collect -- --fetch-only     fill the raw cache only
  * npm run collect -- --aggregate-only rebuild public/data from the raw cache
  */
@@ -10,7 +10,7 @@ import { fetchDeposits, fetchFunding, fetchLiquidations, fetchMeta, fetchTradeHi
 import { cachePath, readJson } from "./store.ts";
 
 const { values } = parseArgs({ options: { concurrency: { type: "string", default: "6" }, "fetch-only": { type: "boolean", default: false }, "aggregate-only": { type: "boolean", default: false } } });
-const concurrency = Math.min(12, Math.max(1, Number(values.concurrency) || 6));
+const concurrency = Math.min(32, Math.max(1, Number(values.concurrency) || 6));
 const started = Date.now();
 const log = (line: string) => console.log(`[${((Date.now() - started) / 1000).toFixed(0).padStart(4)}s] ${line}`);
 

@@ -63,9 +63,11 @@ The first run covers every trade since 28 September 2026: about 6,000 requests a
 
 ```bash
 npm run collect                       # fetch what is missing, then rebuild public/data
-npm run collect -- --concurrency 4    # gentler, slower
+npm run collect -- --concurrency 24   # more connections, for a poor network
 npm run collect -- --aggregate-only   # rebuild public/data from the local cache
 ```
+
+It never starts more than 10 requests per second, whatever the number of connections.
 
 Run it at least once a day: the app joins the history to its live 24-hour window, and shows a notice when there is a gap between the two. Each run also adds one point to the open interest chart.
 

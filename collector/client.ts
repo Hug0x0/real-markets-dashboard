@@ -10,6 +10,8 @@ const MAX_DELAY_MS = 5_000;
 const MAX_ATTEMPTS = 12;
 /** Gives up when nothing arrives for this long. A slow page that keeps coming is never cut off and asked for again. */
 const IDLE_TIMEOUT_MS = 60_000;
+/** At most 10 requests start per second, however many connections are open. */
+export const MIN_INTERVAL_MS = 100;
 
 export class QueryTimeoutError extends Error {}
 export class HttpError extends Error {
@@ -33,11 +35,17 @@ export class CollectorClient {
   private readonly baseUrl: string;
   private readonly fetchFn: typeof fetch;
   private readonly sleep: (ms: number) => Promise<void>;
+  private nextStart = 0;
 
   constructor(baseUrl = API_URL, fetchFn: typeof fetch = fetch, sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))) {
     this.baseUrl = baseUrl.replace(/\/$/, "");
     this.fetchFn = fetchFn;
     this.sleep = sleep;
+  }
+
+  /** Kept apart from the retry wait, so tests can tell the two apart. */
+  protected pace(ms: number): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, ms));
   }
 
   async json(path: string, params: Params = {}): Promise<unknown> {
@@ -47,6 +55,10 @@ export class CollectorClient {
       .join("&");
     const url = `${this.baseUrl}${path}${query ? `?${query}` : ""}`;
     for (let attempt = 0; ; attempt += 1) {
+      const start = Math.max(Date.now(), this.nextStart);
+      this.nextStart = start + MIN_INTERVAL_MS;
+      const early = start - Date.now();
+      if (early > 0) await this.pace(early);
       this.stats.requests += 1;
       let failure: Error;
       let wait = backoffDelay(attempt);
