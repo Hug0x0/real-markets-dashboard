@@ -1,36 +1,53 @@
 import { StrictMode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { buildMarketRows, totals as computeTotals } from "./analytics";
-import { Analytics } from "./AnalyticsView";
 import { RealIndexer, WINDOW_MS, loadDataset } from "./api";
 import { readCache, writeCache } from "./cache";
+import { RangeSelector, SearchDialog, Sidebar } from "./components/Shell";
+import { PAGES, completeTickers, marketInfos, toPage, unknownMarket, type Monitor, type PageKey } from "./context";
 import { count, dateTime } from "./format";
-import { demoDataset } from "./mock";
-import { Overview } from "./Overview";
-import { Screener } from "./Screener";
+import { RANGES, buildTimeline, loadHistory, type History, type Range } from "./history";
+import { isNewListing } from "./listings";
+import { demoDataset, demoHistory } from "./mock";
+import { Accounts } from "./pages/Accounts";
+import { DataPage } from "./pages/DataPage";
+import { Funding } from "./pages/Funding";
+import { Liquidations } from "./pages/Liquidations";
+import { Liquidity } from "./pages/Liquidity";
+import { Listings } from "./pages/Listings";
+import { MarketDetail } from "./pages/MarketDetail";
+import { Markets } from "./pages/Markets";
+import { Overview } from "./pages/Overview";
 import type { Dataset } from "./types";
 import "./styles.css";
 
-const TABS = ["overview", "screener", "analytics"] as const;
-type Tab = (typeof TABS)[number];
 const REFRESH_MS = 5 * 60_000;
+const DEFAULT_RANGE: Range = "30D";
+type Route = { page: PageKey; market: string; range: Range };
 
-function readUrl() {
+function readUrl(): Route {
   const params = new URLSearchParams(location.search);
-  const view = params.get("view") as Tab | null;
-  return { tab: view && TABS.includes(view) ? view : "overview", market: params.get("market") ?? "" };
+  const range = RANGES.find((item) => item.toLowerCase() === params.get("range")?.toLowerCase());
+  return { page: toPage(params.get("view")), market: params.get("market") ?? "", range: range ?? DEFAULT_RANGE };
+}
+function toUrl({ page, market, range }: Route) {
+  const params = new URLSearchParams({ view: page });
+  if (page === "analytics" && market) params.set("market", market);
+  if (range !== DEFAULT_RANGE) params.set("range", range);
+  return `?${params}`;
 }
 
 function App() {
   const api = useMemo(() => new RealIndexer(), []);
-  const initial = readUrl();
-  const [tab, setTab] = useState<Tab>(initial.tab);
-  const [marketId, setMarketId] = useState(initial.market);
+  const [route, setRoute] = useState(readUrl);
   const [data, setData] = useState<Dataset | null>(null);
+  /** `undefined` while the collected files are being read. */
+  const [collected, setCollected] = useState<History | null | undefined>(undefined);
   const [loading, setLoading] = useState(true);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now());
+  const [searching, setSearching] = useState(false);
   const current = useRef<Dataset | null>(null);
   current.current = data;
 
@@ -48,6 +65,7 @@ function App() {
           setData(cached);
         }
       }
+      void loadHistory(signal).then((history) => !signal?.aborted && setCollected(history));
       try {
         const dataset = await loadDataset(api, Date.now(), previous, {
           signal,
@@ -62,7 +80,7 @@ function App() {
         void writeCache(api.baseUrl, dataset);
       } catch (reason) {
         if (signal?.aborted) return;
-        console.warn("Falling back to demo data", reason);
+        console.warn("The live API could not be read", reason);
         setError(reason instanceof Error ? reason.message : String(reason));
         setData((existing) => (existing?.source === "live" ? existing : demoDataset()));
       } finally {
@@ -78,102 +96,143 @@ function App() {
   useEffect(() => {
     const controller = new AbortController();
     void load(controller.signal);
-    const timer = window.setInterval(() => void load(), REFRESH_MS);
+    const timer = window.setInterval(() => void load(controller.signal), REFRESH_MS);
     return () => (controller.abort(), window.clearInterval(timer));
   }, [load]);
-
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
-
   useEffect(() => {
-    const params = new URLSearchParams(location.search);
-    params.set("view", tab);
-    if (tab === "analytics" && marketId) params.set("market", marketId);
-    else params.delete("market");
-    history.replaceState(null, "", `?${params}`);
-  }, [tab, marketId]);
+    const back = () => setRoute(readUrl());
+    const shortcut = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setSearching((open) => !open);
+      }
+    };
+    window.addEventListener("popstate", back);
+    window.addEventListener("keydown", shortcut);
+    return () => (window.removeEventListener("popstate", back), window.removeEventListener("keydown", shortcut));
+  }, []);
 
-  const rows = useMemo(() => (data ? buildMarketRows(data.tickers, data.markets, data.trades, data.fetchedAt, data.coverage.fromMs) : []), [data]);
-  const totals = useMemo(() => (data ? computeTotals(rows, data.trades, data.fetchedAt) : null), [rows, data]);
-  const openMarket = (id: string) => {
-    setMarketId(rows.find((row) => row.id === id)?.base ?? id);
-    setTab("analytics");
-    window.scrollTo({ top: 0 });
-  };
+  const navigate = useCallback((change: Partial<Route>) => {
+    const next = { ...readUrl(), ...change };
+    history.pushState(null, "", toUrl(next));
+    setRoute(next);
+    if (change.page) window.scrollTo({ top: 0 });
+  }, []);
+  const page = PAGES.find((item) => item.key === route.page)!;
+  useEffect(() => void (document.title = `${page.label} · REAL Monitor`), [page.label]);
+
+  const historyData = useMemo(() => (data?.source === "demo" ? demoHistory(data.fetchedAt) : (collected ?? null)), [data?.source, data?.fetchedAt, collected]);
+  const monitor = useMemo<Monitor | null>(() => {
+    if (!data || (data.source === "live" && collected === undefined)) return null;
+    const complete = { ...data, tickers: completeTickers(data.markets, data.tickers) };
+    const rows = buildMarketRows(complete.tickers, data.markets, data.trades, data.fetchedAt, data.coverage.fromMs);
+    const infos = marketInfos(complete, rows, historyData);
+    const info = (id: string) => infos.get(id) ?? unknownMarket(id);
+    return {
+      api,
+      data: complete,
+      rows,
+      totals: computeTotals(rows, data.trades, data.fetchedAt),
+      history: historyData,
+      timeline: buildTimeline(historyData, complete),
+      range: route.range,
+      markets: [...infos.values()],
+      info,
+      openMarket: (id) => navigate({ page: "analytics", market: info(id).base }),
+      go: (target) => navigate({ page: target }),
+    };
+  }, [api, data, collected, historyData, route.range, navigate]);
+
+  const demo = data?.source === "demo";
+  const stale = data !== null && now - data.fetchedAt > 2 * REFRESH_MS;
+  const newCount = monitor?.markets.filter((market) => isNewListing(market.createdAtMs, now)).length ?? 0;
 
   return (
-    <>
+    <div className="shell">
       <a className="skip-link" href="#content">
         Skip to content
       </a>
-      <header className="topbar">
-        <div className="brand">
-          <span className="logo" aria-hidden>
-            R
-          </span>
-          <span>
-            REAL <b>Markets</b>
-          </span>
-        </div>
-        <nav className="tabs" aria-label="Views">
-          {TABS.map((item) => (
-            <button key={item} aria-current={tab === item ? "page" : undefined} onClick={() => setTab(item)}>
-              {item[0].toUpperCase() + item.slice(1)}
-            </button>
-          ))}
-        </nav>
-        <div className="status-area">
-          <span className={`badge ${data?.source === "live" ? "live" : "demo"}`} title={error ?? undefined}>
-            {loading && !data ? "LOADING" : data?.source === "live" ? "LIVE INDEXER" : "DEMO DATA"}
-          </span>
-          <button className="refresh" onClick={() => void load()} disabled={loading} aria-label="Refresh data">
-            {loading ? (progress ? `Loading ${Math.round((progress.done / Math.max(1, progress.total)) * 100)}%` : "Updating…") : "Refresh"}
-          </button>
-        </div>
-      </header>
-
-      <main id="content">
-        {data?.source === "demo" && error && (
-          <p className="notice">
-            The REAL indexer could not be reached ({error}). Showing generated demo data instead.
-          </p>
-        )}
-        {progress && data && (
-          <div className="loading-strip" role="status">
-            <span>
-              Loading trade history · last {Math.round((data.coverage.toMs - data.coverage.fromMs) / 3_600_000)}h of 24h ready
-            </span>
-            <div className="progress">
-              <i style={{ width: `${(progress.done / Math.max(1, progress.total)) * 100}%` }} />
+      <Sidebar page={route.page} onPage={(target) => navigate({ page: target })} onSearch={() => setSearching(true)} newCount={newCount} />
+      <div className="main">
+        <header className="page-head">
+          <div>
+            <h1>{page.label}</h1>
+            <div className="as-of">
+              <i className={demo || stale || error ? "stale" : ""} aria-hidden />
+              {data ? `As of ${dateTime(data.fetchedAt)}` : "Loading"}
+              <span className={`badge ${demo ? "demo" : "live"}`} title={error ?? undefined}>
+                {!data ? "LOADING" : demo ? "DEMO DATA" : "LIVE"}
+              </span>
+              <button className="link-button" onClick={() => void load()} disabled={loading}>
+                {loading ? (progress ? `Loading ${Math.round((progress.done / Math.max(1, progress.total)) * 100)}%` : "Updating…") : "Refresh"}
+              </button>
             </div>
           </div>
-        )}
-        {data?.coverage.truncated && (
-          <p className="notice">
-            Trade history hit the {count(data.trades.length)}-trade cap and only covers {dateTime(data.coverage.fromMs)} → {dateTime(data.coverage.toMs)}. 24h trade metrics use this shorter window.
-          </p>
-        )}
-        {!data || !totals ? (
-          <div className="skeleton" aria-busy="true">
-            Loading markets…
-          </div>
-        ) : tab === "overview" ? (
-          <Overview data={data} rows={rows} totals={totals} onOpen={openMarket} />
-        ) : tab === "screener" ? (
-          <Screener rows={rows} onOpen={openMarket} />
-        ) : (
-          <Analytics data={data} rows={rows} marketId={marketId} onMarket={setMarketId} api={api} now={now} />
-        )}
-      </main>
-
-      <footer className="footer">
-        <span>Community dashboard · not affiliated with Real Markets</span>
-        {data && <span>Snapshot {dateTime(data.fetchedAt)} · refreshes every 5 min</span>}
-      </footer>
-    </>
+          {page.ranged && <RangeSelector range={route.range} onRange={(range) => navigate({ range })} />}
+        </header>
+        <main id="content" className="content" tabIndex={-1}>
+          {demo && error && (
+            <p className="notice">
+              <b>Demo data.</b> The REAL API could not be reached ({error}), so every number below is generated.
+            </p>
+          )}
+          {!demo && error && data && <p className="notice">The last refresh failed ({error}). Showing data from {dateTime(data.fetchedAt)}.</p>}
+          {progress && data && (
+            <div className="loading-strip" role="status">
+              <span>Loading live trades · last {Math.round((data.coverage.toMs - data.coverage.fromMs) / 3_600_000)}h of 24h ready</span>
+              <div className="progress">
+                <i style={{ width: `${(progress.done / Math.max(1, progress.total)) * 100}%` }} />
+              </div>
+            </div>
+          )}
+          {data?.coverage.truncated && (
+            <p className="notice">
+              Live trades hit the {count(data.trades.length)}-trade cap and only cover {dateTime(data.coverage.fromMs)} to {dateTime(data.coverage.toMs)}. 24h trade metrics use this shorter window.
+            </p>
+          )}
+          {!monitor ? (
+            <div className="skeleton" aria-busy="true">
+              Loading markets…
+            </div>
+          ) : (
+            <Page key={route.page} monitor={monitor} route={route} now={now} onMarket={(market) => navigate({ market })} />
+          )}
+        </main>
+        <footer className="footer">
+          <span>Community project, not affiliated with Real Markets. Not financial advice.</span>
+          {monitor?.history && !demo && <span>History collected {dateTime(monitor.history.manifest.generatedAtMs)} · live data refreshes every 5 min</span>}
+        </footer>
+      </div>
+      {searching && monitor && <SearchDialog markets={monitor.markets} onClose={() => setSearching(false)} onPage={(target) => navigate({ page: target })} onMarket={monitor.openMarket} />}
+    </div>
   );
+}
+
+function Page({ monitor, route, now, onMarket }: { monitor: Monitor; route: Route; now: number; onMarket: (market: string) => void }) {
+  switch (route.page) {
+    case "overview":
+      return <Overview monitor={monitor} />;
+    case "markets":
+      return <Markets monitor={monitor} />;
+    case "analytics":
+      return <MarketDetail monitor={monitor} marketId={route.market} onMarket={(id) => onMarket(monitor.info(id).base)} now={now} />;
+    case "listings":
+      return <Listings monitor={monitor} />;
+    case "funding":
+      return <Funding monitor={monitor} now={now} />;
+    case "liquidations":
+      return <Liquidations monitor={monitor} />;
+    case "liquidity":
+      return <Liquidity monitor={monitor} />;
+    case "accounts":
+      return <Accounts monitor={monitor} />;
+    case "data":
+      return <DataPage monitor={monitor} />;
+  }
 }
 
 createRoot(document.getElementById("root")!).render(
