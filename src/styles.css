@@ -115,8 +115,8 @@ kbd { padding: 1px 5px; border: 1px solid var(--line-strong); border-radius: 4px
 
 /* Info tooltip */
 .info { position: relative; display: inline-grid; place-items: center; width: 14px; height: 14px; border: 1px solid var(--muted); border-radius: 50%; color: var(--muted); font: 600 9px/1 var(--mono); cursor: help; }
-.info::after { content: attr(data-help); position: absolute; top: 20px; left: -12px; z-index: 30; width: max-content; max-width: 250px; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--panel-3); color: var(--text); font: 400 12px/1.45 var(--mono); text-align: left; white-space: normal; visibility: hidden; opacity: 0; transition: opacity 0.12s; pointer-events: none; }
-.info:hover::after, .info:focus::after { visibility: visible; opacity: 1; }
+.info::after { content: attr(data-help); position: absolute; top: 20px; left: -12px; z-index: 30; width: max-content; max-width: 250px; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--panel-3); color: var(--text); font: 400 12px/1.45 var(--mono); text-align: left; white-space: normal; display: none; pointer-events: none; }
+.info:hover::after, .info:focus::after { display: block; }
 .kpi:last-child .info::after, .align-right .info::after { left: auto; right: -12px; }
 
 /* KPI strip */
@@ -295,6 +295,11 @@ button.sort:hover, th[aria-sort] button.sort { color: var(--text); }
   .ticker-strip { gap: 12px 20px; }
   .book { grid-template-columns: minmax(0, 1fr); }
   .controls input[type="search"] { width: 100%; }
-  .info::after { max-width: 200px; }
+  .info::after, .kpi:last-child .info::after, .align-right .info::after { position: fixed; top: auto; right: 14px; bottom: 14px; left: 14px; width: auto; max-width: none; }
+  .card-value { margin-top: 6px; }
+  .defs thead { display: none; }
+  .defs tbody, .defs tr, .defs td { display: block; width: auto; max-width: none; text-align: left; }
+  .defs tr { padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .defs td { height: auto; padding: 2px 0; border: 0; white-space: normal; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
