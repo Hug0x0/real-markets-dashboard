@@ -46,10 +46,10 @@ function watch(page: Page) {
   });
   return errors;
 }
-/** Live trades and collected history are both on screen. */
+/** Live trades and collected history are both on screen, and the refresh is over: before that, the page may show the last visit's cache. */
 async function ready(page: Page) {
   await page.waitForSelector(".panel", { timeout: DATA_TIMEOUT });
-  await page.waitForFunction(() => document.querySelector(".badge.live, .badge.demo") && !document.querySelector(".loading-strip") && !/Loading/.test(document.querySelector("main")?.textContent ?? ""), null, { timeout: DATA_TIMEOUT });
+  await page.waitForFunction(() => document.querySelector(".badge.live, .badge.demo") && !document.querySelector(".loading-strip") && document.querySelector(".link-button")?.textContent === "Refresh" && !/Loading/.test(document.querySelector("main")?.textContent ?? ""), null, { timeout: DATA_TIMEOUT });
 }
 const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
@@ -63,11 +63,12 @@ async function views(context: BrowserContext, size: (typeof SIZES)[number]) {
     await page.waitForTimeout(700);
     const body = await page.evaluate(() => document.body.innerText);
     const missing = text.filter((item) => !body.toLowerCase().includes(item.toLowerCase()));
+    const badText = /.{0,30}([Nn]eeds collected history|[Nn]ot collected yet|\bNaN|undefined|Infinity).{0,20}/.exec(body)?.[0];
     const problems = [
       (await page.locator("h1").innerText()) === title ? "" : "wrong title",
       missing.length ? `missing ${missing.join(", ")}` : "",
       (await page.locator(".badge.demo").count()) ? "demo data" : "",
-      /needs collected history|not collected yet|NaN|undefined|Infinity/i.test(body) ? `bad text: ${/.{0,30}(needs collected history|not collected yet|NaN|undefined|Infinity).{0,20}/i.exec(body)?.[0]}` : "",
+badText ? `bad text: ${badText}` : "",
       (await page.getByText(NOTICE).count()) ? "" : "no affiliation notice",
       (await overflow(page)) > 0 ? `overflows by ${await overflow(page)}px` : "",
       errors.length ? `console: ${errors.slice(0, 3).join(" | ")}` : "",
@@ -78,9 +79,25 @@ async function views(context: BrowserContext, size: (typeof SIZES)[number]) {
   await page.close();
 }
 
+/** When a step times out, says where the page was and keeps a picture of it. */
+async function explain(page: Page, errors: string[], steps: () => Promise<void>) {
+  try {
+    await steps();
+  } catch (error) {
+    await page.screenshot({ path: `${OUT}/failure.png` }).catch(() => undefined);
+    const reason = error instanceof Error ? error.message.split("\n")[0] : String(error);
+    throw new Error(`${reason} at ${page.url()}; console: ${errors.join(" | ") || "clean"}; see ${OUT}/failure.png`);
+  }
+}
+
 async function interactions(context: BrowserContext) {
   const page = await context.newPage();
   const errors = watch(page);
+  await explain(page, errors, () => interact(page, errors));
+  await page.close();
+}
+
+async function interact(page: Page, errors: string[]) {
   await page.goto(`${base}?view=overview`);
   await ready(page);
   const card = page.getByRole("region", { name: "Trading volume" });
@@ -109,14 +126,14 @@ async function interactions(context: BrowserContext) {
   check("a chart can be read as a table", (await card.locator("tbody tr").count()) > 0);
 
   await page.keyboard.press("ControlOrMeta+k");
-  await page.getByRole("combobox").fill("nvda");
+  await page.getByRole("dialog").getByRole("combobox").fill("nvda");
   await page.keyboard.press("Enter");
   await page.waitForSelector(".ticker-strip");
   check("⌘K search opens a market", page.url().includes("view=analytics") && page.url().includes("market=NVDA"), page.url().split("?")[1]);
   await page.goBack();
   check("back returns to the last page", (await page.locator("h1").innerText()) === "Overview");
   await page.keyboard.press("ControlOrMeta+k");
-  await page.getByRole("combobox").fill("liquidity");
+  await page.getByRole("dialog").getByRole("combobox").fill("liquidity");
   await page.keyboard.press("Enter");
   check("⌘K search opens a page", (await page.locator("h1").innerText()) === "Liquidity");
 
@@ -127,7 +144,6 @@ async function interactions(context: BrowserContext) {
   await ready(page);
   check("old screener URL opens Markets", (await page.locator("h1").innerText()) === "Markets");
   check("no console error while interacting", errors.length === 0, errors.slice(0, 3).join(" | "));
-  await page.close();
 }
 
 /** Adds a market the code has never seen to the API's own answers. */
