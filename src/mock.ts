@@ -1,4 +1,6 @@
 import { DAY_MS } from "./analytics";
+import type { History } from "./history";
+import { HISTORY_VERSION, type MarketDaily } from "./history-types";
 import type { Dataset, FundingPayment, Market, MarketTicker, Trade } from "./types";
 
 /** Seeded PRNG (mulberry32) so the demo is stable across reloads. */
@@ -27,7 +29,10 @@ const SPECS: Spec[] = [
   { id: "near", name: "NEAR Protocol", price: 3.008, vol: 0.013, weight: 3.5, oi: 900, drift: -0.0008 },
   { id: "ena", name: "Ethena", price: 0.1006, vol: 0.014, weight: 3.5, oi: 600, drift: 0.0009 },
   { id: "lit", name: "Lighter", price: 2.418, vol: 0.016, weight: 3.5, oi: 1_110, drift: -0.0012 },
+  { id: "nvda", name: "NVIDIA", price: 140.02, vol: 0.005, weight: 2, oi: 157_000, drift: -0.0001 },
 ];
+/** Demo listing ages in days. */
+const AGES: Record<string, number> = { btc: 88, eth: 80, sol: 72, hype: 65, xaut: 60, xrp: 57, bnb: 52, zec: 50, lit: 44, near: 43, xmr: 36, ena: 36, nvda: 4 };
 
 const ACCOUNTS = Array.from({ length: 64 }, (_, index) => `0x${(index * 2654435761 >>> 0).toString(16).padStart(8, "0")}${"a1b2c3d4".repeat(4)}`);
 
@@ -62,8 +67,8 @@ export function demoDataset(now = Date.now()): Dataset {
           seller_account_id: seller,
           price: fillPrice.toPrecision(6),
           volume: size.toPrecision(5),
-          buyer_fee_paid: "0",
-          seller_fee_paid: "0",
+          buyer_fee_paid: (-fillPrice * size * 0.0002).toFixed(6),
+          seller_fee_paid: (fillPrice * size * 0.00003).toFixed(6),
           created_at_ms: createdAt,
         });
         if (createdAt > now - DAY_MS) {
@@ -73,7 +78,7 @@ export function demoDataset(now = Date.now()): Dataset {
       }
     }
     const symbol = `${spec.id.toUpperCase()}-USDT`;
-    markets.push({ id: spec.id, symbol, underlying: spec.name, quote_unit: "USDT", settlement_asset: "USDT", price: price.toPrecision(6), created_at_ms: from, updated_at_ms: now });
+    markets.push({ id: spec.id, symbol, underlying: spec.name, quote_unit: "USDT", settlement_asset: "USDT", price: price.toPrecision(6), created_at_ms: now - AGES[spec.id] * DAY_MS, updated_at_ms: now, extra: spec.id === "nvda" ? { assetClass: "rwa" } : {}, funding: { settlement_frequency_ms: 3_600_000 } });
     tickers.push({
       market_id: spec.id,
       symbol,
@@ -105,4 +110,36 @@ export function demoFunding(marketId: string, now = Date.now()): FundingPayment[
     rate: "0.0000125",
     updated_at_ms: now - Math.floor(random() * 3_600_000),
   }));
+}
+
+/** Generated history for the demo, so the layout can be seen without the API. The page always carries the DEMO badge with it. */
+export function demoHistory(now = Date.now()): History {
+  const random = rng(77);
+  const today = Math.floor(now / DAY_MS) * DAY_MS;
+  const length = AGES.btc + 1;
+  const days = Array.from({ length }, (_, index) => today - (length - 1 - index) * DAY_MS);
+  const markets: Record<string, MarketDaily> = {};
+  const launch: History["daily"]["launch"] = {};
+  for (const spec of SPECS) {
+    const offset = length - 1 - AGES[spec.id];
+    const volume = days.slice(offset).map((_, index) => Math.round(spec.weight * 60_000 * (0.5 + random()) * Math.min(1, (index + 2) / 8)));
+    const close = volume.map(() => Number((spec.price * (0.9 + random() * 0.2)).toPrecision(6)));
+    markets[spec.id] = { offset, volume, buys: volume.map((value) => Math.round(value * (0.4 + random() * 0.2))), trades: volume.map((value) => Math.round(value / 300)), fees: volume.map((value) => Number((value * 0.00017).toFixed(2))), rebates: volume.map(() => 0), accounts: volume.map(() => Math.round(random() * 60)), open: close, high: close, low: close, close };
+    launch[spec.id] = { createdAtMs: days[offset], volume };
+  }
+  const active = days.map((_, index) => Math.round(40 + index * 1.4 + random() * 40));
+  const fresh = active.map((value) => Math.round(value * (0.1 + random() * 0.2)));
+  const weeks = days.filter((day) => new Date(day).getUTCDay() === 1);
+  const weekActive = weeks.map((_, index) => 120 + index * 14);
+  let tvl = 0;
+  const deposits = days.map(() => Math.round(random() * 40_000));
+  const withdrawals = deposits.map((value) => Math.round(value * random() * 0.6));
+  return {
+    manifest: { version: HISTORY_VERSION, generatedAtMs: now, coverage: { fromMs: days[0], toMs: now, missingHours: [] }, trades: Object.values(markets).reduce((sum, item) => sum + item.trades.reduce((a, b) => a + b, 0), 0), accounts: fresh.reduce((a, b) => a + b, 0), idCheck: {}, fundingFromMs: null, liquidations: 0, flows: { deposits: 0, withdrawals: 0, currentTvl: null, maxTvl: null } },
+    daily: { days, accounts: { active, fresh, rolling7: active.map((value) => value * 3) }, weekly: { weeks, active: weekActive, fresh: weekActive.map((value) => Math.round(value * 0.3)), retained: weekActive.map((value) => Math.round(value * 0.6)) }, markets, launch, marketAccounts: Object.fromEntries(SPECS.map((spec) => [spec.id, Math.round(spec.weight * 40)])) },
+    oi: { snapshots: [] },
+    flows: { days, deposits, withdrawals, tvl: deposits.map((value, index) => (tvl += value - withdrawals[index])) },
+    liquidations: [],
+    markets: SPECS.map((spec) => ({ id: spec.id, symbol: `${spec.id.toUpperCase()}-USDT`, createdAtMs: launch[spec.id].createdAtMs })),
+  };
 }
