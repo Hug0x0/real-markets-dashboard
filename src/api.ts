@@ -130,15 +130,15 @@ export async function loadDataset(api: RealIndexer, now: number, previous?: Data
   const known = reusable ? { from: Math.max(previous.coverage.fromMs, windowStart), to: previous.coverage.toMs } : null;
 
   // Timeline from newest to oldest: the gap since the last load, what we already hold, then any older gap.
-  const segments: Segment[] = known
+  let segments: Segment[] = known
     ? [
         ...sliceRange(known.to - 60_000, now),
         { from: known.from, to: known.to, done: true, trades: previous!.trades.filter((trade) => trade.created_at_ms >= known.from) },
         ...sliceRange(windowStart, known.from),
       ]
     : sliceRange(windowStart, now);
-  const pending = segments.filter((segment) => !segment.done);
-  const total = pending.length;
+  let pending = segments.filter((segment) => !segment.done);
+  let total = pending.length;
   let completed = 0;
   let truncated = false;
 
@@ -180,6 +180,21 @@ export async function loadDataset(api: RealIndexer, now: number, previous?: Data
     meta = value;
     emit(true);
   }, () => undefined);
+
+  if (!known) {
+    // Pages come newest first, so one page settles the whole window on a quiet day, and the latest hours on a busy one.
+    const first = await api.tradesBetween(windowStart, now, signal, 1).catch(() => {
+      if (signal?.aborted) throw signal.reason;
+      return null; // The slices below ask again, over shorter periods.
+    });
+    if (first && (first.trades.length || !first.truncated)) {
+      const reached = first.truncated ? first.trades.reduce((oldest, trade) => Math.min(oldest, trade.created_at_ms), now) : windowStart;
+      segments = [{ from: reached, to: now, done: true, trades: first.trades }, ...sliceRange(windowStart, reached)];
+      pending = segments.slice(1);
+      total = pending.length;
+      emit(true);
+    }
+  }
 
   let next = 0;
   const worker = async () => {

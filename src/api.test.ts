@@ -61,6 +61,14 @@ describe("loadDataset", () => {
     expect(partials.length).toBeGreaterThan(0);
   });
 
+  it("needs a single trade request when the whole window fits in one page", async () => {
+    const { api, calls } = fakeIndexer(1000 * 2);
+    const data = await loadDataset(api, NOW, null);
+    expect(calls.filter((url) => url.pathname.endsWith("/trades"))).toHaveLength(1);
+    expect(data.trades).toHaveLength(24 * 60 + 1);
+    expect(data.coverage).toEqual({ fromMs: NOW - 24 * HOUR_MS, toMs: NOW, truncated: false });
+  });
+
   it("only fetches the gap since the previous load on refresh", async () => {
     const { api, calls } = fakeIndexer();
     const first = await loadDataset(api, NOW - 10 * 60_000, null);
