@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MIN_INTERVAL_MS, CollectorClient, HttpError, backoffDelay, pool } from "./client.ts";
+import { liquidationKey } from "./fetch.ts";
 import { HOUR_MS, SETTLE_MS, fetchTrades, packSlice, planSlices, type RawTrade } from "./trades.ts";
 
 function fake(responses: (() => Response)[]) {
@@ -74,5 +75,11 @@ describe("request pacing", () => {
     await Promise.all(Array.from({ length: 4 }, () => client.json("/x")));
     expect(starts).toHaveLength(4);
     expect(starts[3] - starts[0]).toBeGreaterThan(MIN_INTERVAL_MS * 3 - 25);
+  });
+});
+
+describe("liquidations", () => {
+  it("keeps the rows of one liquidation that touched two markets", () => {
+    expect(new Set([{ liquidation_id: 261, market_id: "btc" }, { liquidation_id: 261, market_id: "eth" }].map(liquidationKey)).size).toBe(2);
   });
 });

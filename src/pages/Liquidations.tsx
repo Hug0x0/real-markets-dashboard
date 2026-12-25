@@ -175,7 +175,7 @@ export function Liquidations({ monitor, marketId }: { monitor: Monitor; marketId
               </thead>
               <tbody>
                 {shown.slice(0, limit).map((event) => (
-                  <tr key={event.id}>
+                  <tr key={`${event.id}:${event.marketId}`}>
                     <td className="left muted">{dateTime(event.at)}</td>
                     <td className="left">{info(event.marketId).base}</td>
                     <td className="left">{event.direction ?? "—"}</td>

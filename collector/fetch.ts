@@ -81,7 +81,15 @@ export async function fetchFunding(client: CollectorClient, marketIds: string[],
   });
 }
 
-export const fetchLiquidations = (client: CollectorClient) => fetchIncremental<RawLiquidation>(client, "liquidations.json", "/api/v1/liquidations", (item) => String(item.liquidation_id));
+/** One liquidation can close positions on several markets: the API then returns one row per market, all with the same ID. */
+export const liquidationKey = (item: Pick<RawLiquidation, "liquidation_id" | "market_id">) => `${item.liquidation_id}:${item.market_id}`;
+/** Read in full each time (one page today), so a row missed once can never stay missing. */
+export async function fetchLiquidations(client: CollectorClient): Promise<RawLiquidation[]> {
+  const { items } = await client.all<RawLiquidation>("/api/v1/liquidations");
+  const unique = [...new Map(items.map((item) => [liquidationKey(item), item])).values()];
+  writeJson(cachePath("liquidations.json"), unique);
+  return unique;
+}
 export const fetchDeposits = (client: CollectorClient) => fetchIncremental<RawDeposit>(client, "deposits.json", "/api/v1/deposits", (item) => item.id);
 /** Withdrawals change state after they are created, so the whole list is read again each time. */
 export async function fetchWithdrawals(client: CollectorClient): Promise<RawWithdrawal[]> {
