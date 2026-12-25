@@ -7,7 +7,7 @@ import type { Monitor } from "../context";
 import { count, usd, usdCompact } from "../format";
 import { sum } from "../history";
 import { cumulative, daysLive, isNewListing } from "../listings";
-import { LaunchChart } from "./LaunchChart";
+import { LaunchChart, MUTED } from "./LaunchChart";
 import { NoHistory } from "./shared";
 
 /** Highlighted curves, newest first. The others stay grey, so identity never rests on 13 colours. */
@@ -25,7 +25,7 @@ export function Listings({ monitor }: { monitor: Monitor }) {
   const curves: (ChartSeries & { id: string })[] = listed
     .map((market, index) => {
       const values = (launchOf(market.id) ?? []).slice(0, windowDays);
-      return { id: market.id, key: market.id, label: market.base, color: HIGHLIGHT[index] ?? "#4a4d5e", values: mode === "cumulative" ? cumulative(values) : values };
+      return { id: market.id, key: market.id, label: market.base, color: HIGHLIGHT[index] ?? MUTED, values: mode === "cumulative" ? cumulative(values) : values };
     })
     .filter((item) => item.values.length > 0);
   const latest = listed[0];

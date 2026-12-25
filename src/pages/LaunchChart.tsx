@@ -4,7 +4,7 @@ import type { ChartSeries } from "../components/TimeChart";
 import { usdCompact } from "../format";
 import { usdAxis } from "./shared";
 
-const MUTED = "#4a4d5e";
+export const MUTED = "#6b6f85";
 
 /** Lines over days since listing. Each line stops at the market's age. */
 export function LaunchChart({ curves }: { curves: ChartSeries[] }) {
