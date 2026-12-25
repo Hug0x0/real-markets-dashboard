@@ -108,9 +108,7 @@ async function interact(page: Page, errors: string[]) {
     await page.waitForTimeout(150);
     seen[range] = await bars();
   }
-  const note = await page.evaluate(() => document.body.innerText.includes("days of history available"));
-  const long = seen["All"] >= 90 || note || seen["90D"] === seen["All"];
-  check("ranges change the charts", seen["24H"] >= 24 && seen["7D"] === 7 && seen["30D"] === 30 && seen["90D"] >= seen["30D"] && seen["All"] >= seen["90D"] && long, JSON.stringify(seen));
+  check("ranges change the charts", seen["24H"] >= 24 && seen["7D"] === 7 && seen["30D"] === 30 && seen["90D"] === Math.min(90, seen["All"]) && seen["All"] >= 89, JSON.stringify(seen));
   await page.getByRole("button", { name: "90D", exact: true }).click();
   const days = seen["All"];
   if (days < 90) check("a range longer than the history says so", (await card.innerText()).includes(`Only ${days} days of history available`));
@@ -179,7 +177,33 @@ async function unknownMarket(context: BrowserContext) {
   await page.close();
 }
 
+/** Some trade requests fail for good: the page must say that its 24h figures are incomplete, not pass them off as live. */
+async function failedSlices(context: BrowserContext) {
+  const page = await context.newPage();
+  // The first page is cut to leave older hours to fetch, and those requests fail.
+  let first = true;
+  await page.route(/\/api\/v1\/trades\?/, async (route) => {
+    if (!first) return route.fulfill({ status: 503, body: "" });
+    first = false;
+    const response = await route.fetch();
+    const body = (await response.json()) as { data: unknown[]; pagination?: { next_cursor: string | null } };
+    await route.fulfill({ response, json: { data: body.data.slice(0, 50), pagination: { next_cursor: "more" } } });
+  });
+  await page.goto(`${base}?view=overview`);
+  const alert = page.getByRole("alert");
+  await alert.waitFor({ timeout: 60_000 }).catch(() => undefined);
+  check("missing live hours are announced", (await alert.count()) === 1 && (await page.locator(".badge").first().innerText()) === "PARTIAL");
+  await page.unroute(/\/api\/v1\/trades\?/);
+  await page.waitForFunction(() => document.querySelector(".badge.live") && !document.querySelector("[role=alert]") && document.querySelector(".link-button")?.textContent === "Refresh", null, { timeout: 90_000 }).then(
+    () => check("the missing hours load by themselves later", true),
+    () => check("the missing hours load by themselves later", false),
+  );
+  await page.close();
+}
+
 try {
+  const fresh = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const failure = failedSlices(fresh).finally(() => fresh.close());
   // One context per size: the first page fills the browser cache, the others start from it.
   await Promise.all(
     SIZES.map(async (size) => {
@@ -192,6 +216,7 @@ try {
       await context.close();
     }),
   );
+  await failure;
 } catch (error) {
   check("run completes", false, error instanceof Error ? error.message.split("\n").slice(0, 6).join(" ") : String(error));
 } finally {
