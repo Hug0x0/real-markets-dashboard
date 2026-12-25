@@ -67,6 +67,9 @@ export type FundingPayment = {
   updated_at_ms: number;
 };
 
+/** An account's position on one market. `direction` is null when nothing is open. */
+export type LivePosition = { account_id: string; market_id: string; direction: string | null; size: string; updated_at_ms: number | null };
+
 export type Page<T> = { data: T[]; next_cursor: string | null };
 
 /** Everything the dashboard renders, fetched once and refreshed on demand. */

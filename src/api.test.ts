@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { HOUR_MS } from "./analytics";
-import { RealIndexer, contiguousFrom, loadDataset, sliceRange } from "./api";
+import { RealIndexer, contiguousFrom, coversWindow, loadDataset, sliceRange } from "./api";
 import type { Trade } from "./types";
 
 const NOW = 1_800_000_000_000;
@@ -109,5 +109,29 @@ describe("market-scoped trade IDs", () => {
     const first = await loadDataset(api, NOW - 60_000, null);
     listed = [{ id: "btc" }, { id: "nvda" }];
     expect((await loadDataset(api, NOW, first)).markets).toHaveLength(2);
+  });
+});
+
+describe("when the API fails", () => {
+  const tickers = () => Response.json({ data: [] });
+  it("asks again after a 503 or a lost connection", async () => {
+    const answers = [() => new Response("", { status: 503 }), () => Promise.reject(new TypeError("Failed to fetch")), tickers];
+    const api = new RealIndexer("https://example.test", (async () => answers.shift()!()) as typeof fetch);
+    await expect(api.tickers()).resolves.toEqual([]);
+    expect(answers).toHaveLength(0);
+  });
+  it("does not repeat a bad request or a query timeout", async () => {
+    for (const status of [400, 404, 504]) {
+      let calls = 0;
+      const api = new RealIndexer("https://example.test", (async () => ((calls += 1), new Response("", { status }))) as typeof fetch);
+      await expect(api.tickers()).rejects.toThrow(String(status));
+      expect(calls).toBe(1);
+    }
+  });
+  it("knows when the live window is incomplete", async () => {
+    const { api } = fakeIndexer();
+    const data = await loadDataset(api, NOW, null);
+    expect(coversWindow(data)).toBe(true);
+    expect(coversWindow({ ...data, coverage: { ...data.coverage, fromMs: NOW - 8 * HOUR_MS } })).toBe(false);
   });
 });

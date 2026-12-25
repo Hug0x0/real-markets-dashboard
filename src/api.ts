@@ -1,6 +1,6 @@
 import { DAY_MS, HOUR_MS } from "./analytics";
 import type { RawLiquidation } from "./liquidations";
-import type { Dataset, FundingPayment, Market, MarketDepth, MarketTicker, Page, Trade } from "./types";
+import type { Dataset, LivePosition, Market, MarketDepth, MarketTicker, Page, Trade } from "./types";
 
 export const DEFAULT_API_URL = "https://indexer.api.real.xyz";
 /** The indexer rejects page sizes above 1000. */
@@ -12,6 +12,10 @@ const CONCURRENCY = 8;
 const MAX_PAGES_PER_SLICE = 60;
 /** The dashboard keeps a rolling window of raw trades. */
 export const WINDOW_MS = DAY_MS;
+/** Waits before asking again after a 5xx or a lost connection, as REAL's documentation advises. */
+const RETRY_DELAYS_MS = [100, 200, 400, 800];
+/** False while the live trades do not reach back 24 hours yet: figures labelled 24h are then too low. */
+export const coversWindow = ({ source, coverage, fetchedAt }: Dataset) => source !== "live" || coverage.fromMs <= fetchedAt - WINDOW_MS + 60_000;
 
 /** Keeps only the fields the dashboard reads; raw indexer trades are ~740 bytes each. */
 export function compactTrade(trade: Trade): Trade {
@@ -42,9 +46,22 @@ export class RealIndexer {
       .filter(([, value]) => value !== undefined && value !== "")
       .map(([key, value]) => `${key}=${encodeURIComponent(String(value))}`)
       .join("&");
-    const response = await this.fetchFn(`${this.baseUrl.replace(/\/$/, "")}${path}${query ? `?${query}` : ""}`, { signal });
-    if (!response.ok) throw new Error(`REAL API ${path} returned ${response.status}`);
-    return toPage<T>(await response.json());
+    const url = `${this.baseUrl.replace(/\/$/, "")}${path}${query ? `?${query}` : ""}`;
+    for (let attempt = 0; ; attempt += 1) {
+      let failure: unknown;
+      try {
+        const response = await this.fetchFn(url, { signal });
+        if (response.ok) return toPage<T>(await response.json());
+        failure = new Error(`REAL API ${path} returned ${response.status}`);
+        // A bad request stays bad, and a query timeout needs a shorter period, not another try.
+        if (response.status < 500 || response.status === 504) attempt = RETRY_DELAYS_MS.length;
+      } catch (error) {
+        failure = error;
+      }
+      if (signal?.aborted || attempt >= RETRY_DELAYS_MS.length) throw failure;
+      await new Promise((resolve) => setTimeout(resolve, RETRY_DELAYS_MS[attempt]));
+      if (signal?.aborted) throw signal.reason;
+    }
   }
 
   async markets(signal?: AbortSignal): Promise<Market[]> {
@@ -69,8 +86,17 @@ export class RealIndexer {
     return { trades, truncated: Boolean(cursor) };
   }
 
-  async fundingPayments(marketId: string, signal?: AbortSignal): Promise<FundingPayment[]> {
-    return (await this.page<FundingPayment>("/api/v1/funding-payments", { "f[market_ids]": marketId, "p[s]": 1000 }, signal)).data;
+  /** Open positions of one market. The API lists positions only once per account and market. */
+  async livePositions(marketId: string, signal?: AbortSignal, maxPages = 20): Promise<LivePosition[]> {
+    const items: LivePosition[] = [];
+    let cursor: string | null = null;
+    for (let pages = 0; pages < maxPages; pages += 1) {
+      const page: Page<LivePosition> = await this.page<LivePosition>("/api/v1/positions/live", { "f[market_ids]": marketId, "p[s]": 1000, "p[c]": cursor ?? undefined }, signal);
+      items.push(...page.data);
+      cursor = page.data.length ? page.next_cursor : null;
+      if (!cursor) break;
+    }
+    return items;
   }
 
   /** Every liquidation since launch (a few hundred), newest first. */
