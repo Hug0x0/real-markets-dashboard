@@ -1,4 +1,5 @@
 /** Reads the collector's files, joins them with the live 24h window, and cuts them into the ranges the charts use. */
+import { coversWindow } from "./api";
 import { DAY_MS, HOUR_MS, isTakerBuy, notional, num } from "./analytics";
 import { HISTORY_VERSION, type DailyFile, type FlowsFile, type HourlyFile, type LiquidationRecord, type Manifest, type MarketRecord, type OiFile } from "./history-types";
 import type { Dataset, Trade } from "./types";
@@ -91,10 +92,10 @@ export function buildTimeline(history: History | null, data: Dataset | null): Ti
       if (bar) addFill(bar, trade);
     }
   }
-  return { days, markets, gapFromMs: data !== null && data.source === "live" && !joined ? coverageEnd : null, toMs };
+  return { days, markets, gapFromMs: data !== null && data.source === "live" && !joined && (coversWindow(data) || data.coverage.truncated) ? coverageEnd : null, toMs };
 }
 
-export type Buckets = { starts: number[]; bucketMs: number; /** Per market, aligned with `starts`. */ markets: Map<string, Bars[]> };
+export type Buckets = { starts: number[]; bucketMs: number; /** The first week begins before the range, so its bar is cut off. */ cutFirst?: boolean; /** Per market, aligned with `starts`. */ markets: Map<string, Bars[]> };
 
 /** Hourly buckets over the last 24h, from live fills. The first and last hours are partial. */
 export function liveBuckets(data: Dataset): Buckets {
@@ -143,7 +144,7 @@ export function rangeBuckets(timeline: Timeline, range: Range, interval: Interva
     ({ starts, bucketMs } = grouped);
     markets.set(id, grouped.values);
   }
-  return { starts, bucketMs, markets };
+  return { starts, bucketMs, markets, cutFirst: starts.length > 0 && starts[0] < days[0] };
 }
 
 /** Sums one metric over markets, per bucket. */

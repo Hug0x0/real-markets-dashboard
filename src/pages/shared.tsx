@@ -47,7 +47,7 @@ export function CoverageNote({ history, timeline }: Pick<Monitor, "history" | "t
     <p className="notice">
       {timeline?.gapFromMs && (
         <>
-          Collected history ends {dateTime(toMs)}; more than 24 hours are missing since then, so longer ranges stop there. Run <code>npm run collect</code> to fill the gap.{" "}
+          Collected history ends {dateTime(toMs)}; the live trades do not reach back that far, so longer ranges stop there. Run <code>npm run collect</code> to fill the gap.{" "}
         </>
       )}
       {missingHours.length > 0 && <>{missingHours.length} hour{missingHours.length === 1 ? " is" : "s are"} missing from the collected history: totals over long ranges are too low.</>}

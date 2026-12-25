@@ -1,7 +1,7 @@
 import { StrictMode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { buildMarketRows, totals as computeTotals } from "./analytics";
-import { RealIndexer, WINDOW_MS, loadDataset } from "./api";
+import { RealIndexer, WINDOW_MS, coversWindow, loadDataset } from "./api";
 import { readCache, writeCache } from "./cache";
 import { RangeSelector, SearchDialog, Sidebar } from "./components/Shell";
 import { PAGES, completeTickers, marketInfos, toPage, unknownMarket, type Monitor, type PageKey } from "./context";
@@ -23,6 +23,7 @@ import type { Dataset } from "./types";
 import "./styles.css";
 
 const REFRESH_MS = 5 * 60_000;
+const PARTIAL_RETRY_MS = 20_000;
 const DEFAULT_RANGE: Range = "30D";
 type Route = { page: PageKey; market: string; range: Range };
 
@@ -101,6 +102,11 @@ function App() {
     return () => (controller.abort(), window.clearInterval(timer));
   }, [load]);
   useEffect(() => {
+    if (!data || loading || coversWindow(data) || data.coverage.truncated) return;
+    const timer = window.setTimeout(() => void load(), PARTIAL_RETRY_MS);
+    return () => window.clearTimeout(timer);
+  }, [data, loading, load]);
+  useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
@@ -148,6 +154,8 @@ function App() {
     };
   }, [api, data, collected, historyData, route.range, navigate]);
 
+  /** Loading stopped early: figures labelled 24h only cover the hours that arrived. */
+  const partial = data !== null && !loading && !coversWindow(data) && !data.coverage.truncated;
   const demo = data?.source === "demo";
   const stale = data !== null && now - data.fetchedAt > 2 * REFRESH_MS;
   const newCount = monitor?.markets.filter((market) => isNewListing(market.createdAtMs, now)).length ?? 0;
@@ -165,8 +173,8 @@ function App() {
             <div className="as-of">
               <i className={demo || stale || error ? "stale" : ""} aria-hidden />
               {data ? `As of ${dateTime(data.fetchedAt)}` : "Loading"}
-              <span className={`badge ${demo ? "demo" : "live"}`} title={error ?? undefined}>
-                {!data ? "LOADING" : demo ? "DEMO DATA" : "LIVE"}
+              <span className={`badge ${demo || partial ? "demo" : "live"}`} title={error ?? undefined}>
+                {!data ? "LOADING" : demo ? "DEMO DATA" : partial ? "PARTIAL" : "LIVE"}
               </span>
               <button className="link-button" onClick={() => void load()} disabled={loading}>
                 {loading ? (progress ? `Loading ${Math.round((progress.done / Math.max(1, progress.total)) * 100)}%` : "Updating…") : "Refresh"}
@@ -181,7 +189,12 @@ function App() {
               <b>Demo data.</b> The REAL API could not be reached ({error}), so every number below is generated.
             </p>
           )}
-          {!demo && error && data && <p className="notice">The last refresh failed ({error}). Showing data from {dateTime(data.fetchedAt)}.</p>}
+          {partial && (
+            <p className="notice" role="alert">
+              <b>Incomplete.</b> Live trades only go back to {dateTime(data.coverage.fromMs)}. Until the rest loads, trade counts, fees, accounts and other figures labelled 24h are too low. Trying again every 20 seconds.
+            </p>
+          )}
+          {!demo && !partial && error && data && <p className="notice">The last refresh failed ({error}). Showing data from {dateTime(data.fetchedAt)}.</p>}
           {progress && data && (
             <div className="loading-strip" role="status">
               <span>Loading live trades · last {Math.round((data.coverage.toMs - data.coverage.fromMs) / 3_600_000)}h of 24h ready</span>
