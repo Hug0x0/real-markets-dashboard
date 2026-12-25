@@ -18,6 +18,7 @@ import { Listings } from "./pages/Listings";
 import { MarketDetail } from "./pages/MarketDetail";
 import { Markets } from "./pages/Markets";
 import { Overview } from "./pages/Overview";
+import { CoverageNote } from "./pages/shared";
 import type { Dataset } from "./types";
 import "./styles.css";
 
@@ -199,7 +200,10 @@ function App() {
               Loading markets…
             </div>
           ) : (
-            <Page key={route.page} monitor={monitor} route={route} now={now} onMarket={(market) => navigate({ market })} />
+            <>
+              {route.page !== "data" && !demo && <CoverageNote history={monitor.history} timeline={monitor.timeline} />}
+              <Page key={route.page} monitor={monitor} route={route} now={now} onMarket={(market) => navigate({ market })} />
+            </>
           )}
         </main>
         <footer className="footer">

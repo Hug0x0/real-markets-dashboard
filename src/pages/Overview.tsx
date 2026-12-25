@@ -9,7 +9,7 @@ import type { MarketInfo, Monitor } from "../context";
 import { count, dateTime, pct, price, shortDate, usd, usdCompact } from "../format";
 import { RANGE_DAYS, liveBuckets, metricBy, metricTotal, periodChange, rangeBuckets, rangeNote, rangeStart, sum, tradeNetFee, type Bars } from "../history";
 import { daysLive, isNewListing } from "../listings";
-import { CoverageNote, NoHistory, classSeries, countAxis, isPartial, rangeText, runningTotal, usdAxis, useBuckets } from "./shared";
+import { NoHistory, classSeries, countAxis, isPartial, rangeText, runningTotal, usdAxis, useBuckets } from "./shared";
 
 export function Overview({ monitor }: { monitor: Monitor }) {
   const { data, totals, history, timeline } = monitor;
@@ -22,7 +22,6 @@ export function Overview({ monitor }: { monitor: Monitor }) {
 
   return (
     <>
-      <CoverageNote history={history} timeline={timeline} />
       <div className="kpi-strip">
         <Kpi label="Volume" info="Traded notional (price × size) of every fill since launch, counted once per trade." value={volume ? usdCompact(sum(volume)) : "—"} note={history ? `Since ${shortDate(history.manifest.coverage.fromMs)}` : "Needs npm run collect"} spark={volume ? runningTotal(volume) : undefined} />
         <Kpi label="24h volume" info="Sum of the 24h turnover reported by the indexer for every market." value={usdCompact(totals.volume24h)} note={`${count(totals.trades24h)} trades`} spark={metricTotal(hourly, "volume")} />

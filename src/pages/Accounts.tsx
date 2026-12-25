@@ -4,12 +4,12 @@ import { TimeChart, seriesTable, type ChartSeries } from "../components/TimeChar
 import type { Monitor } from "../context";
 import { count, usdCompact } from "../format";
 import { rangeNote, rangeStart, sum } from "../history";
-import { CoverageNote, NoHistory, countAxis } from "./shared";
+import { NoHistory, countAxis } from "./shared";
 
 const percent = (value: number) => `${(value * 100).toFixed(1)}%`;
 
 export function Accounts({ monitor }: { monitor: Monitor }) {
-  const { history, range, timeline, totals } = monitor;
+  const { history, range, totals } = monitor;
   if (!history) return <NoHistory what="This page" />;
   const { days, accounts, weekly } = history.daily;
   // Account counts are daily: 24H shows a week, so the chart still has a shape.
@@ -39,7 +39,6 @@ export function Accounts({ monitor }: { monitor: Monitor }) {
 
   return (
     <>
-      <CoverageNote history={history} timeline={timeline} />
       <div className="kpi-strip four">
         <Kpi label="Active in 24h" info="Distinct accounts that bought or sold in the last 24 hours, from live trades." value={count(totals.activeAccounts24h)} spark={accounts.active} />
         <Kpi label="Active in 7 days" info="Distinct accounts over the last seven collected days." value={count(accounts.rolling7.at(-1) ?? 0)} spark={accounts.rolling7} />
