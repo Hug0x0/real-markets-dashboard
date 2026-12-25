@@ -49,14 +49,15 @@ export async function fetchMeta(client: CollectorClient, now: number): Promise<M
 }
 
 export async function fetchTradeHistory(client: CollectorClient, from: number, now: number, concurrency: number, log: (line: string) => void) {
-  const missing = planSlices(from, now).filter((slice) => !hasSlice(slice));
+  // Newest first: if a long backfill is interrupted, the recent days are already there.
+  const missing = planSlices(from, now).filter((slice) => !hasSlice(slice)).reverse();
   log(`trades: ${missing.length} hourly slices to fetch`);
   let done = 0;
   await pool(missing, concurrency, async (slice) => {
     const { trades } = await fetchTrades(client, slice);
     writeSlice(packSlice(trades, slice, Date.now()));
     done += 1;
-    if (done % 20 === 0 || done === missing.length) log(`trades: ${done}/${missing.length} slices · ${client.stats.requests} requests · ${client.stats.retries} retries`);
+    if (done % 20 === 0 || done === missing.length) log(`trades: ${done}/${missing.length} slices · ${client.stats.requests} requests · ${client.stats.retries} retries · ${Math.round(client.stats.waitMs / client.stats.requests)} ms wait + ${Math.round(client.stats.readMs / client.stats.requests)} ms read`);
   });
 }
 

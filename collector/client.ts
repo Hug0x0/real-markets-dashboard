@@ -8,7 +8,8 @@ export const PAGE_SIZE = 1000;
 const FIRST_DELAY_MS = 100;
 const MAX_DELAY_MS = 5_000;
 const MAX_ATTEMPTS = 12;
-const REQUEST_TIMEOUT_MS = 60_000;
+/** Gives up when nothing arrives for this long. A slow page that keeps coming is never cut off and asked for again. */
+const IDLE_TIMEOUT_MS = 60_000;
 
 export class QueryTimeoutError extends Error {}
 export class HttpError extends Error {
@@ -21,14 +22,14 @@ export class HttpError extends Error {
 
 export type Params = Record<string, string | number | undefined>;
 export type RawPage<T> = { data: T[]; next: string | null };
-export type ClientStats = { requests: number; retries: number; bytes: number; /** Milliseconds until the headers arrive, and until the body is read. */ waitMs: number; readMs: number };
+export type ClientStats = { requests: number; retries: number; bytes: number; /** Milliseconds until the headers arrive, and until the body is read. */ waitMs: number; readMs: number; encoding: string };
 
 export function backoffDelay(attempt: number): number {
   return Math.min(MAX_DELAY_MS, FIRST_DELAY_MS * 2 ** attempt);
 }
 
 export class CollectorClient {
-  readonly stats: ClientStats = { requests: 0, retries: 0, bytes: 0, waitMs: 0, readMs: 0 };
+  readonly stats: ClientStats = { requests: 0, retries: 0, bytes: 0, waitMs: 0, readMs: 0, encoding: "" };
   private readonly baseUrl: string;
   private readonly fetchFn: typeof fetch;
   private readonly sleep: (ms: number) => Promise<void>;
@@ -50,12 +51,23 @@ export class CollectorClient {
       let failure: Error;
       let wait = backoffDelay(attempt);
       const sent = performance.now();
+      const controller = new AbortController();
+      const giveUp = () => controller.abort(new Error(`REAL API ${path} sent nothing for ${IDLE_TIMEOUT_MS / 1000} s`));
+      let idle = setTimeout(giveUp, IDLE_TIMEOUT_MS);
       try {
-        const response = await this.fetchFn(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+        const response = await this.fetchFn(url, { signal: controller.signal });
         const answered = performance.now();
         this.stats.waitMs += answered - sent;
         if (response.ok) {
-          const text = await response.text();
+          const decoder = new TextDecoder();
+          let text = "";
+          for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
+            clearTimeout(idle);
+            idle = setTimeout(giveUp, IDLE_TIMEOUT_MS);
+            text += decoder.decode(chunk, { stream: true });
+          }
+          text += decoder.decode();
+          this.stats.encoding = response.headers.get("content-encoding") ?? "none";
           this.stats.readMs += performance.now() - answered;
           this.stats.bytes += text.length;
           return JSON.parse(text);
@@ -70,6 +82,8 @@ export class CollectorClient {
         if (error instanceof QueryTimeoutError) throw error;
         if (error instanceof HttpError && error.status < 500 && error.status !== 429) throw error;
         failure = error as Error;
+      } finally {
+        clearTimeout(idle);
       }
       if (attempt + 1 >= MAX_ATTEMPTS) throw failure;
       this.stats.retries += 1;
