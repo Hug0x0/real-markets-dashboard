@@ -75,6 +75,6 @@ export function Empty({ children }: { children: ReactNode }) {
   return <p className="empty">{children}</p>;
 }
 
-/** Fixed categorical order (validated dark-mode steps); colour follows the market, never its rank. */
-export const SERIES_COLORS = ["#3987e5", "#d95926", "#199e70", "#c98500"];
-export const OTHER_COLOR = "#5b6168";
+/** Fixed categorical order, validated on the #0C0D16 card surface (colour-blind separation and 3:1 contrast). */
+export const SERIES_COLORS = ["#5b57ff", "#c98500", "#d55181", "#1f9fb8"];
+export const OTHER_COLOR = "#4a4d5e";
