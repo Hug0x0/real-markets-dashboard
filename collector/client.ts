@@ -21,14 +21,14 @@ export class HttpError extends Error {
 
 export type Params = Record<string, string | number | undefined>;
 export type RawPage<T> = { data: T[]; next: string | null };
-export type ClientStats = { requests: number; retries: number; bytes: number };
+export type ClientStats = { requests: number; retries: number; bytes: number; /** Milliseconds until the headers arrive, and until the body is read. */ waitMs: number; readMs: number };
 
 export function backoffDelay(attempt: number): number {
   return Math.min(MAX_DELAY_MS, FIRST_DELAY_MS * 2 ** attempt);
 }
 
 export class CollectorClient {
-  readonly stats: ClientStats = { requests: 0, retries: 0, bytes: 0 };
+  readonly stats: ClientStats = { requests: 0, retries: 0, bytes: 0, waitMs: 0, readMs: 0 };
   private readonly baseUrl: string;
   private readonly fetchFn: typeof fetch;
   private readonly sleep: (ms: number) => Promise<void>;
@@ -49,10 +49,14 @@ export class CollectorClient {
       this.stats.requests += 1;
       let failure: Error;
       let wait = backoffDelay(attempt);
+      const sent = performance.now();
       try {
         const response = await this.fetchFn(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+        const answered = performance.now();
+        this.stats.waitMs += answered - sent;
         if (response.ok) {
           const text = await response.text();
+          this.stats.readMs += performance.now() - answered;
           this.stats.bytes += text.length;
           return JSON.parse(text);
         }

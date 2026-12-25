@@ -20,8 +20,8 @@ for (const day of process.argv.slice(2)) {
       ids.set(trade.market_id, { min: Math.min(range.min, id), max: Math.max(range.max, id), count: range.count + 1 });
     }
   });
-  const { requests, retries, bytes } = client.stats;
-  console.log(`${day}: ${trades} trades, ${requests} requests (${retries} retries), ${(bytes / 1e6).toFixed(1)} MB, ${((Date.now() - started) / 1000).toFixed(1)} s`);
+  const { requests, retries, bytes, waitMs, readMs } = client.stats;
+  console.log(`${day}: ${trades} trades, ${requests} requests (${retries} retries), ${(bytes / 1e6).toFixed(1)} MB, ${((Date.now() - started) / 1000).toFixed(1)} s, per request ${(waitMs / requests).toFixed(0)} ms wait + ${(readMs / requests).toFixed(0)} ms read`);
   console.log("  types", Object.fromEntries(types));
   for (const [market, range] of ids) console.log(`  ${market.slice(0, 10)} ids ${range.min}..${range.max}: ${range.count} trades, ${range.max - range.min + 1 - range.count} ids missing`);
 }
