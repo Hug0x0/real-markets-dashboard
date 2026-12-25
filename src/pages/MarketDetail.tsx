@@ -163,14 +163,14 @@ function SessionCard({ sessions, now }: { sessions: TradingSession[]; now: numbe
 
   const change = segments.find((segment) => segment.name !== status.name);
   // Cut segments at local midnight, one row per day.
-  const days: { label: string; parts: { name: string; from: number; to: number }[] }[] = [];
+  const days: { label: string; parts: { name: string; also: string[]; from: number; to: number }[] }[] = [];
   for (const segment of segments) {
     for (let at = segment.from; at < segment.to; ) {
       const label = nyDay(at, timeZone);
       let end = at;
       while (end < segment.to && nyDay(end, timeZone) === label) end = Math.min(segment.to, (Math.floor(end / 900_000) + 1) * 900_000);
       if (days.at(-1)?.label !== label) days.push({ label, parts: [] });
-      days.at(-1)!.parts.push({ name: segment.name, from: at, to: end });
+      days.at(-1)!.parts.push({ name: segment.name, also: segment.alsoActive, from: at, to: end });
       at = end;
     }
   }
@@ -202,7 +202,7 @@ function SessionCard({ sessions, now }: { sessions: TradingSession[]; now: numbe
               <span>{day.label}</span>
               <div className="session-track" style={{ width: `${Math.min(100, (total / DAY_MS) * 100)}%`, marginLeft: day === days[0] ? "auto" : undefined }}>
                 {day.parts.map((part) => (
-                  <i key={part.from} style={{ flex: part.to - part.from, background: color(part.name) }} title={`${sessionLabel(part.name)}: ${time(part.from)} to ${time(part.to)}`} />
+                  <i key={part.from} className={part.also.length ? "hatched" : undefined} style={{ flex: part.to - part.from, backgroundColor: color(part.name) }} title={`${sessionLabel(part.name)}${part.also.length ? ` (also marked ${part.also.map((name) => sessionLabel(name).toLowerCase()).join(", ")})` : ""}: ${time(part.from)} to ${time(part.to)}`} />
                 ))}
               </div>
             </div>
@@ -215,6 +215,11 @@ function SessionCard({ sessions, now }: { sessions: TradingSession[]; now: numbe
             <i style={{ background: color(name) }} aria-hidden /> {sessionLabel(name)}
           </li>
         ))}
+        {segments.some((segment) => segment.alsoActive.length > 0) && (
+          <li>
+            <i className="hatched" style={{ backgroundColor: "#4a4d5e" }} aria-hidden /> Also marked as another session, often a holiday
+          </li>
+        )}
       </ul>
       <p className="subtle foot-note">Sessions change the order price limits and liquidity targets. The API reports the market as open for continuous trading in all of them.</p>
     </section>

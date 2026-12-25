@@ -23,7 +23,7 @@ const METRICS: [name: string, definition: string, source: string][] = [
   ["Slippage", "Average fill price from walking the visible book, against the best price on that side.", "/markets/{id}/depth"],
   ["Volume surge", "Volume of the last hour ÷ average hourly volume over the last 24 hours.", "/trades, live"],
   ["Trade flow and CVD", "Fills split by taker side; CVD is the running sum of buys minus sells.", "/trades side"],
-  ["Long / short ratio", "Accounts long ÷ accounts short, from each account's latest funding payment with a position.", "/funding-payments"],
+  ["Long / short ratio", "Accounts with an open long ÷ accounts with an open short on the market.", "/positions/live direction, size"],
   ["Asset class", "extra.assetClass when the API gives one. Otherwise a small map: XAUT is a commodity, and the known coins are crypto. Anything else is Other.", "/markets extra.assetClass"],
   ["New listing", "Created less than 30 days ago.", "/markets created_at_ms"],
   ["Trading session", "The market's calendar, read in its own time zone. Of the active rules, the lowest priority number wins, as REAL documents.", "/markets trading_sessions"],
@@ -76,7 +76,7 @@ export function DataPage({ monitor }: { monitor: Monitor }) {
           <li>REAL publishes no list of upcoming markets that we know of, so none is shown.</li>
           <li>The API has no candles. Prices come from fills, so an hour or a day without a trade has no price.</li>
           <li>Account counts for the current day stop at the last collection, except the 24h figure, which is live.</li>
-          <li>On a holiday, a session calendar can mark a time as both open and off. The page shows both.</li>
+          <li>On a holiday, a session calendar can mark a time as both open and off. The API does not say which one applies in practice, so the calendar hatches those hours.</li>
         </ul>
       </section>
       <section className="panel defs" aria-label="Metric definitions">
