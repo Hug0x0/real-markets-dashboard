@@ -284,7 +284,7 @@ export function Liquidity({ monitor }: { monitor: Monitor }) {
                       <td className="asset">
                         <MarketCell info={item} />
                       </td>
-                      <td>{bps(book && spread(book)?.bps)}</td>
+                      <td>{book === undefined && monitor.data.source === "live" ? <span className="subtle">Loading…</span> : book === null ? <span className="subtle">Unavailable</span> : bps(book && spread(book)?.bps)}</td>
                       <td>{within ? usdCompact(within.bids) : "—"}</td>
                       <td>{within ? usdCompact(within.asks) : "—"}</td>
                       <td>{cost("buy")}</td>
