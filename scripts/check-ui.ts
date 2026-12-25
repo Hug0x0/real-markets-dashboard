@@ -1,0 +1,186 @@
+/**
+ * npm run check:ui - opens the production build in the installed Google Chrome, on live and collected data.
+ * Run `npm run build` first. Screenshots go to .screenshots/.
+ */
+import { existsSync, mkdirSync } from "node:fs";
+import { chromium, type BrowserContext, type Page, type Route } from "playwright-core";
+import { preview } from "vite";
+
+const OUT = ".screenshots";
+const DATA_TIMEOUT = 150_000;
+const SIZES = [
+  { name: "1440", width: 1440, height: 1000 },
+  { name: "390", width: 390, height: 844 },
+];
+const VIEWS = [
+  { view: "overview", title: "Overview", text: ["Trading volume", "Open interest", "Net fees", "New listings", "Market map"] },
+  { view: "markets", title: "Markets", text: ["OI limit used", "Max lev.", "NVDA"] },
+  { view: "analytics&market=NVDA", title: "Market detail", text: ["Trading sessions", "Trade flow", "Cumulative volume delta", "NVDA funding history", "NVDA order book depth", "Liquidations over time"] },
+  { view: "listings", title: "New listings", text: ["Launch curves", "Volume since listing", "NVDA"] },
+  { view: "liquidity", title: "Liquidity", text: ["Slippage by order size", "Order book, best 12", "All markets"] },
+  { view: "funding", title: "Funding", text: ["Funding ranking", "Annualized", "Position cost"] },
+  { view: "liquidations", title: "Liquidations", text: ["Liquidations over time", "By market", "Events"] },
+  { view: "accounts", title: "Accounts", text: ["Daily active accounts", "Weekly trader retention"] },
+  { view: "data", title: "Data", text: ["Metric definitions", "Known gaps", "Coverage checks"] },
+] as const;
+const NOTICE = "not affiliated with Real Markets";
+
+let failures = 0;
+function check(name: string, ok: boolean, detail = "") {
+  if (!ok) failures += 1;
+  console.log(`${ok ? "ok  " : "FAIL"} ${name}${detail ? `: ${detail}` : ""}`);
+}
+
+if (!existsSync("dist/index.html")) throw new Error("No build found: run `npm run build` first");
+mkdirSync(OUT, { recursive: true });
+const server = await preview({ preview: { port: 0, host: "127.0.0.1" }, logLevel: "silent" });
+const base = server.resolvedUrls!.local[0];
+const browser = await chromium.launch({ channel: "chrome" });
+
+/** Console errors and failed requests to the app or to REAL. A third-party logo that fails has a fallback, so it is only listed. */
+function watch(page: Page) {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error" && !/coingecko|isologo|fonts\.g/.test(`${message.text()} ${message.location().url}`)) errors.push(message.text());
+  });
+  return errors;
+}
+/** Live trades and collected history are both on screen. */
+async function ready(page: Page) {
+  await page.waitForSelector(".panel", { timeout: DATA_TIMEOUT });
+  await page.waitForFunction(() => document.querySelector(".badge.live, .badge.demo") && !document.querySelector(".loading-strip") && !/Loading/.test(document.querySelector("main")?.textContent ?? ""), null, { timeout: DATA_TIMEOUT });
+}
+const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+
+async function views(context: BrowserContext, size: (typeof SIZES)[number]) {
+  const page = await context.newPage();
+  const errors = watch(page);
+  for (const { view, title, text } of VIEWS) {
+    errors.length = 0;
+    await page.goto(`${base}?view=${view}`);
+    await ready(page);
+    await page.waitForTimeout(700);
+    const body = await page.evaluate(() => document.body.innerText);
+    const missing = text.filter((item) => !body.toLowerCase().includes(item.toLowerCase()));
+    const problems = [
+      (await page.locator("h1").innerText()) === title ? "" : "wrong title",
+      missing.length ? `missing ${missing.join(", ")}` : "",
+      (await page.locator(".badge.demo").count()) ? "demo data" : "",
+      /needs collected history|not collected yet|NaN|undefined|Infinity/i.test(body) ? `bad text: ${/.{0,30}(needs collected history|not collected yet|NaN|undefined|Infinity).{0,20}/i.exec(body)?.[0]}` : "",
+      (await page.getByText(NOTICE).count()) ? "" : "no affiliation notice",
+      (await overflow(page)) > 0 ? `overflows by ${await overflow(page)}px` : "",
+      errors.length ? `console: ${errors.slice(0, 3).join(" | ")}` : "",
+    ].filter(Boolean);
+    await page.screenshot({ path: `${OUT}/${view.split("&")[0]}-${size.name}.png`, fullPage: true });
+    check(`${size.name}px ${title}`, problems.length === 0, problems.join("; "));
+  }
+  await page.close();
+}
+
+async function interactions(context: BrowserContext) {
+  const page = await context.newPage();
+  const errors = watch(page);
+  await page.goto(`${base}?view=overview`);
+  await ready(page);
+  const card = page.getByRole("region", { name: "Trading volume" });
+  const bars = () => card.locator(".chart svg g[opacity]").count();
+  const seen: Record<string, number> = {};
+  for (const range of ["24H", "7D", "30D", "90D", "All"]) {
+    await page.getByRole("group", { name: "Time range" }).getByRole("button", { name: range, exact: true }).click();
+    await page.waitForTimeout(150);
+    seen[range] = await bars();
+  }
+  const note = await page.evaluate(() => document.body.innerText.includes("days of history available"));
+  const long = seen["All"] >= 90 || note || seen["90D"] === seen["All"];
+  check("ranges change the charts", seen["24H"] >= 24 && seen["7D"] === 7 && seen["30D"] === 30 && seen["90D"] >= seen["30D"] && seen["All"] >= seen["90D"] && long, JSON.stringify(seen));
+  await page.getByRole("button", { name: "90D", exact: true }).click();
+  const days = seen["All"];
+  if (days < 90) check("a range longer than the history says so", (await card.innerText()).includes(`Only ${days} days of history available`));
+  check("range is kept in the URL", page.url().includes("range=90D"));
+
+  await card.getByLabel("Volume interval").selectOption("weekly");
+  await page.waitForTimeout(100);
+  check("weekly interval groups the bars", (await bars()) < seen["90D"] / 4, `${await bars()} bars`);
+  await card.getByRole("button", { name: "Cumulative" }).click();
+  check("cumulative toggle", (await card.getByRole("button", { name: "Cumulative" }).getAttribute("aria-pressed")) === "true");
+  await card.getByRole("button", { name: /export and table/ }).click();
+  await card.getByRole("menuitem", { name: "Show as table" }).click();
+  check("a chart can be read as a table", (await card.locator("tbody tr").count()) > 0);
+
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.getByRole("combobox").fill("nvda");
+  await page.keyboard.press("Enter");
+  await page.waitForSelector(".ticker-strip");
+  check("⌘K search opens a market", page.url().includes("view=analytics") && page.url().includes("market=NVDA"), page.url().split("?")[1]);
+  await page.goBack();
+  check("back returns to the last page", (await page.locator("h1").innerText()) === "Overview");
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.getByRole("combobox").fill("liquidity");
+  await page.keyboard.press("Enter");
+  check("⌘K search opens a page", (await page.locator("h1").innerText()) === "Liquidity");
+
+  await page.goto(`${base}?view=analytics&market=ETH`);
+  await ready(page);
+  check("old analytics URL still works", (await page.locator(".ticker-strip select").evaluate((select: HTMLSelectElement) => select.selectedOptions[0].text)).startsWith("ETH"));
+  await page.goto(`${base}?view=screener`);
+  await ready(page);
+  check("old screener URL opens Markets", (await page.locator("h1").innerText()) === "Markets");
+  check("no console error while interacting", errors.length === 0, errors.slice(0, 3).join(" | "));
+  await page.close();
+}
+
+/** Adds a market the code has never seen to the API's own answers. */
+async function unknownMarket(context: BrowserContext) {
+  const id = `0x${"ab".repeat(32)}`;
+  const add = (entry: (sample: Record<string, unknown>) => Record<string, unknown>) => async (route: Route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as { data: Record<string, unknown>[] };
+    body.data.unshift(entry(body.data[0]));
+    await route.fulfill({ response, json: body });
+  };
+  const page = await context.newPage();
+  const errors = watch(page);
+  await page.route(/\/api\/v1\/markets\?/, add((sample) => ({ ...sample, id, symbol: "ZZTEST-USDT", underlying: "ZZTEST", created_at_ms: Date.now() - 86_400_000, extra: {}, trading_sessions: [] })));
+  await page.route(/\/api\/v1\/markets\/tickers/, add((sample) => ({ ...sample, market_id: id, symbol: "ZZTEST-USDT", turnover_24h: "900000", open_interest_value: "50000" })));
+  await page.route(new RegExp(`/markets/${id}/depth`), (route) => route.fulfill({ json: { data: { market_id: id, buys: [], sells: [], updated_at_ms: Date.now() } } }));
+  const missing: string[] = [];
+  for (const { view } of VIEWS) {
+    const target = view.startsWith("analytics") ? "analytics&market=ZZTEST" : view;
+    await page.goto(`${base}?view=${target}`);
+    await ready(page);
+    const found = view === "accounts" || view === "liquidations" ? true : await page.evaluate(() => document.body.innerText.includes("ZZTEST") || [...document.querySelectorAll("option")].some((option) => option.text.includes("ZZTEST")));
+    if (!found) missing.push(view);
+    if ((await overflow(page)) > 0) missing.push(`${view} overflows`);
+  }
+  await page.goto(`${base}?view=markets`);
+  await ready(page);
+  const row = page.locator("tbody tr", { hasText: "ZZTEST" });
+  check("an unknown market renders on every page that lists markets", missing.length === 0, missing.join(", "));
+  check("it gets a lettered badge, the class Other and a New badge", (await row.locator("span.asset-badge").innerText()) === "ZZ" && /Other/.test(await row.innerText()) && /New/i.test(await row.innerText()));
+  await page.screenshot({ path: `${OUT}/unknown-market.png` });
+  check("no console error with an unknown market", errors.length === 0, errors.slice(0, 3).join(" | "));
+  await page.close();
+}
+
+try {
+  // One context per size: the first page fills the browser cache, the others start from it.
+  await Promise.all(
+    SIZES.map(async (size) => {
+      const context = await browser.newContext({ viewport: { width: size.width, height: size.height } });
+      await views(context, size);
+      if (size.width === 1440) {
+        await interactions(context);
+        await unknownMarket(context);
+      }
+      await context.close();
+    }),
+  );
+} catch (error) {
+  check("run completes", false, error instanceof Error ? error.message.split("\n").slice(0, 6).join(" ") : String(error));
+} finally {
+  await browser.close();
+  await server.close();
+}
+console.log(failures ? `${failures} UI check(s) failed` : "All UI checks passed");
+process.exit(failures ? 1 : 0);
