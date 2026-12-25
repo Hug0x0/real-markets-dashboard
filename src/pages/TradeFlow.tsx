@@ -27,7 +27,7 @@ type Props = { data: Dataset; row: MarketRow; api: RealIndexer };
 export function TradeFlow({ data, row, api }: Props) {
   const [interval, setBarInterval] = useState<(typeof INTERVALS)[number]["key"]>("15m");
   const [range, setRange] = useState<(typeof RANGES)[number]["key"]>("24h");
-  const [funding, setFunding] = useState<{ marketId: string; payments: FundingPayment[]; failed: boolean } | null>(null);
+  const [positions, setPositions] = useState<{ marketId: string; payments: FundingPayment[]; failed: boolean } | null>(null);
 
   const rangeMs = RANGES.find((item) => item.key === range)!.ms;
   const intervalMs = INTERVALS.find((item) => item.key === interval)!.ms;
@@ -43,19 +43,19 @@ export function TradeFlow({ data, row, api }: Props) {
 
   useEffect(() => {
     if (data.source === "demo") {
-      setFunding({ marketId: row.id, payments: demoFunding(row.id), failed: false });
+      setPositions({ marketId: row.id, payments: demoFunding(row.id), failed: false });
       return;
     }
     const controller = new AbortController();
-    setFunding(null);
+    setPositions((previous) => (previous?.marketId === row.id ? previous : null));
     api
-      .fundingPayments(row.id, controller.signal)
-      .then((payments) => setFunding({ marketId: row.id, payments, failed: false }))
-      .catch((error) => !controller.signal.aborted && (console.warn(error), setFunding({ marketId: row.id, payments: [], failed: true })));
+      .livePositions(row.id, controller.signal)
+      .then((items) => setPositions({ marketId: row.id, payments: items.map(({ account_id, market_id, direction, size, updated_at_ms }) => ({ id: account_id, market_id, account_id, payment: "0", position_side: direction ?? "", position_size: size, updated_at_ms: updated_at_ms ?? 0 })), failed: false }))
+      .catch((error) => !controller.signal.aborted && (console.warn(error), setPositions({ marketId: row.id, payments: [], failed: true })));
     return () => controller.abort();
-  }, [row.id, data.source, api]);
+  }, [row.id, data.source, data.fetchedAt, api]);
 
-  const ls = funding?.marketId === row.id ? longShortAccounts(funding.payments) : null;
+  const ls = positions?.marketId === row.id ? longShortAccounts(positions.payments) : null;
   const buys = flow.reduce((sum, point) => sum + point.buys, 0);
   const sells = flow.reduce((sum, point) => sum + point.sells, 0);
   const cvdNow = flow.at(-1)?.cvd ?? 0;
@@ -104,8 +104,8 @@ export function TradeFlow({ data, row, api }: Props) {
           </div>
           <div className="kpi">
             <span>Long / Short account ratio</span>
-            <strong>{funding === null ? "…" : ls?.ratio != null ? ls.ratio.toFixed(2) : "—"}</strong>
-            <small>{funding?.failed ? "Funding payments unavailable" : ls ? `${ls.longs} long · ${ls.shorts} short · from funding payments` : "Loading funding payments…"}</small>
+            <strong>{positions === null ? "…" : ls?.ratio != null ? ls.ratio.toFixed(2) : "—"}</strong>
+            <small>{positions?.failed ? "Positions unavailable" : ls ? `${ls.longs} long · ${ls.shorts} short · open positions` : "Loading positions…"}</small>
           </div>
         </div>
       </section>
