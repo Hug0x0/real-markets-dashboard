@@ -62,8 +62,8 @@ describe("liquidity", () => {
   const book = { market_id: "x", buys: [level("99", "1"), level("98", "2")], sells: [level("100", "1"), level("101", "2")], updated_at_ms: 0 };
   it("walks the book and measures slippage from the best price", () => {
     const fill = estimateFill(book.sells, 201, "buy");
-    expect(fill.averagePrice).toBeCloseTo(100.4988, 3);
-    expect(fill.slippageBps).toBeCloseTo(49.88, 1);
+    expect(fill.averagePrice).toBeCloseTo(100.5, 6);
+    expect(fill.slippageBps).toBeCloseTo(50, 6);
     expect(fill.complete).toBe(true);
     expect(estimateFill(book.buys, 197, "sell").slippageBps).toBeGreaterThan(0);
   });
