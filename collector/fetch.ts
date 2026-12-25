@@ -56,7 +56,7 @@ export async function fetchTradeHistory(client: CollectorClient, from: number, n
     const { trades } = await fetchTrades(client, slice);
     writeSlice(packSlice(trades, slice, Date.now()));
     done += 1;
-    if (done % 50 === 0 || done === missing.length) log(`trades: ${done}/${missing.length} slices · ${client.stats.requests} requests · ${client.stats.retries} retries`);
+    if (done % 20 === 0 || done === missing.length) log(`trades: ${done}/${missing.length} slices · ${client.stats.requests} requests · ${client.stats.retries} retries`);
   });
 }
 
