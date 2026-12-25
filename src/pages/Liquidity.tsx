@@ -164,7 +164,7 @@ export function Liquidity({ monitor }: { monitor: Monitor }) {
   const quote = depth && spread(depth);
   const near = depth && depthWithin(depth, 50);
   const fill = depth && estimateFill(sideLevels(depth, side), size, side);
-  const largest = depth ? Math.max(1e-9, ...[...depth.buys.slice(0, 12), ...depth.sells.slice(0, 12)].map((level) => num(level.volume))) : 1;
+  const largest = depth ? Math.max(1e-9, ...[...depth.buys.slice(0, 20), ...depth.sells.slice(0, 20)].map((level) => num(level.volume))) : 1;
 
   return (
     <>
@@ -233,14 +233,14 @@ export function Liquidity({ monitor }: { monitor: Monitor }) {
         </section>
         <section className="panel span-5" aria-label="Order book">
           <header className="panel-head">
-            <h2>Order book, best 12</h2>
+            <h2>Order book, best 20</h2>
           </header>
           {depth ? (
             <div className="book">
               {([["Bids", depth.buys, BID], ["Asks", depth.sells, ASK]] as const).map(([label, levels, color]) => (
                 <div key={label}>
                   <h3>{label}</h3>
-                  {levels.slice(0, 12).map((level) => (
+                  {levels.slice(0, 20).map((level) => (
                     <div key={level.price_level} className="level">
                       <i style={{ width: `${(num(level.volume) / largest) * 100}%`, background: color, opacity: 0.22 }} />
                       <span>{price(num(level.price_level))}</span>

@@ -17,7 +17,7 @@ const VIEWS = [
   { view: "markets", title: "Markets", text: ["OI limit used", "Max lev.", "NVDA"] },
   { view: "analytics&market=NVDA", title: "Market detail", text: ["Trading sessions", "Trade flow", "Cumulative volume delta", "NVDA funding history", "NVDA order book depth", "Liquidations over time"] },
   { view: "listings", title: "New listings", text: ["Launch curves", "Volume since listing", "NVDA"] },
-  { view: "liquidity", title: "Liquidity", text: ["Slippage by order size", "Order book, best 12", "All markets"] },
+  { view: "liquidity", title: "Liquidity", text: ["Slippage by order size", "Order book, best 20", "All markets"] },
   { view: "funding", title: "Funding", text: ["Funding ranking", "Annualized", "Position cost"] },
   { view: "liquidations", title: "Liquidations", text: ["Liquidations over time", "By market", "Events"] },
   { view: "accounts", title: "Accounts", text: ["Daily active accounts", "Weekly trader retention"] },
