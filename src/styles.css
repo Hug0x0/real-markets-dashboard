@@ -261,6 +261,7 @@ button.sort:hover, th[aria-sort] button.sort { color: var(--text); }
 .search-list li[aria-selected="true"] { background: rgba(9, 0, 255, 0.35); }
 .search-list small { margin-left: auto; color: var(--muted); font-size: 12px; }
 
+.hatched { background-image: repeating-linear-gradient(135deg, rgba(5, 6, 12, 0.75) 0 3px, transparent 3px 7px); }
 @media (max-width: 1180px) {
   .kpi .spark { display: none; }
 }
@@ -268,6 +269,7 @@ button.sort:hover, th[aria-sort] button.sort { color: var(--text); }
   .shell { grid-template-columns: minmax(0, 1fr); }
   .mobile-bar { position: sticky; top: 0; z-index: 35; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 14px; border-bottom: 1px solid var(--line); background: rgba(5, 6, 12, 0.94); backdrop-filter: blur(8px); }
   .mobile-bar .brand { padding: 0; }
+  .mobile-bar .icon-button { width: 40px; height: 40px; color: var(--text); font-size: 22px; line-height: 1; }
   .sidebar { position: fixed; left: 0; width: 264px; transform: translateX(-105%); visibility: hidden; transition: transform 0.18s, visibility 0.18s; background: #080912; }
   .sidebar.open { transform: none; visibility: visible; }
   .scrim.open { position: fixed; inset: 0; z-index: 38; display: block; border: 0; background: rgba(3, 3, 8, 0.66); }
