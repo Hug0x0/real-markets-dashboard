@@ -1,5 +1,6 @@
 import { DAY_MS, HOUR_MS } from "./analytics";
-import type { Dataset, FundingPayment, Market, MarketTicker, Page, Trade } from "./types";
+import type { RawLiquidation } from "./liquidations";
+import type { Dataset, FundingPayment, Market, MarketDepth, MarketTicker, Page, Trade } from "./types";
 
 export const DEFAULT_API_URL = "https://indexer.api.real.xyz";
 /** The indexer rejects page sizes above 1000. */
@@ -14,8 +15,11 @@ export const WINDOW_MS = DAY_MS;
 
 /** Keeps only the fields the dashboard reads; raw indexer trades are ~740 bytes each. */
 export function compactTrade(trade: Trade): Trade {
-  return { id: trade.id, market_id: trade.market_id, side: trade.side, buyer_account_id: trade.buyer_account_id, seller_account_id: trade.seller_account_id, price: trade.price, volume: trade.volume, created_at_ms: trade.created_at_ms };
+  return { id: trade.id, market_id: trade.market_id, side: trade.side, buyer_account_id: trade.buyer_account_id, seller_account_id: trade.seller_account_id, price: trade.price, volume: trade.volume, created_at_ms: trade.created_at_ms, ...(trade.buyer_fee_paid !== undefined && { buyer_fee_paid: trade.buyer_fee_paid }), ...(trade.seller_fee_paid !== undefined && { seller_fee_paid: trade.seller_fee_paid }) };
 }
+
+/** Trade IDs count up per market, so two markets can share an ID: the key needs both parts. */
+export const tradeKey = (trade: Trade) => `${trade.market_id}:${trade.id}`;
 
 type Envelope<T> = T[] | { data?: T[] | null; next_cursor?: string | null; pagination?: { next_cursor?: string | null } };
 
@@ -68,6 +72,26 @@ export class RealIndexer {
   async fundingPayments(marketId: string, signal?: AbortSignal): Promise<FundingPayment[]> {
     return (await this.page<FundingPayment>("/api/v1/funding-payments", { "f[market_ids]": marketId, "p[s]": 1000 }, signal)).data;
   }
+
+  /** Every liquidation since launch (a few hundred), newest first. */
+  async liquidations(signal?: AbortSignal, maxPages = 20): Promise<RawLiquidation[]> {
+    const items: RawLiquidation[] = [];
+    let cursor: string | null = null;
+    for (let pages = 0; pages < maxPages; pages += 1) {
+      const page: Page<RawLiquidation> = await this.page<RawLiquidation>("/api/v1/liquidations", { "p[s]": 1000, "p[c]": cursor ?? undefined }, signal);
+      items.push(...page.data);
+      cursor = page.data.length ? page.next_cursor : null;
+      if (!cursor) break;
+    }
+    return items;
+  }
+
+  async depth(marketId: string, signal?: AbortSignal): Promise<MarketDepth> {
+    const response = await this.fetchFn(`${this.baseUrl.replace(/\/$/, "")}/api/v1/markets/${encodeURIComponent(marketId)}/depth`, { signal });
+    if (!response.ok) throw new Error(`REAL API depth returned ${response.status}`);
+    const body = (await response.json()) as { data?: MarketDepth } & MarketDepth;
+    return body.data ?? body;
+  }
 }
 
 type Segment = { from: number; to: number; done: boolean; trades: Trade[] };
@@ -119,7 +143,8 @@ export async function loadDataset(api: RealIndexer, now: number, previous?: Data
   let truncated = false;
 
   const metaPromise = Promise.all([
-    reusable && previous.markets.length ? Promise.resolve(previous.markets) : api.markets(signal).catch(() => [] as Market[]),
+    // Always read again: a market listed since the last visit must show up on refresh.
+    api.markets(signal).catch(() => previous?.markets ?? ([] as Market[])),
     api.tickers(signal),
   ]);
   let meta: [Market[], MarketTicker[]] | null = null;
@@ -131,8 +156,9 @@ export async function loadDataset(api: RealIndexer, now: number, previous?: Data
     for (const segment of segments) {
       if (segment.from < fromMs) break;
       for (const trade of segment.trades) {
-        if (seen.has(trade.id)) continue;
-        seen.add(trade.id);
+        const key = tradeKey(trade);
+        if (seen.has(key)) continue;
+        seen.add(key);
         trades.push(trade);
       }
     }

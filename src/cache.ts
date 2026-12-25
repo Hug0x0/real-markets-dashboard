@@ -6,12 +6,16 @@ import type { Dataset } from "./types";
  */
 const DB_NAME = "real-markets-dashboard";
 const STORE = "datasets";
-const VERSION = 1;
+/** Version 2 stores fees with each trade; older entries lack them and are dropped. */
+const VERSION = 2;
 
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, VERSION);
-    request.onupgradeneeded = () => request.result.createObjectStore(STORE);
+    request.onupgradeneeded = () => {
+      if (request.result.objectStoreNames.contains(STORE)) request.result.deleteObjectStore(STORE);
+      request.result.createObjectStore(STORE);
+    };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });

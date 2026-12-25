@@ -79,3 +79,27 @@ describe("loadDataset", () => {
     expect(Object.keys(data.trades[0]).sort()).toEqual(["buyer_account_id", "created_at_ms", "id", "market_id", "price", "seller_account_id", "side", "volume"]);
   });
 });
+
+describe("market-scoped trade IDs", () => {
+  it("keeps two fills that share an ID on different markets, with their fees", async () => {
+    const trade = (market_id: string) => ({ id: "7", market_id, side: "Buy", buyer_account_id: "a", seller_account_id: "b", price: "1", volume: "1", buyer_fee_paid: "-0.1", seller_fee_paid: "0.02", created_at_ms: NOW - 1000 });
+    const fetchFn = (async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      if (!url.pathname.endsWith("/trades")) return Response.json({ data: [] });
+      const inWindow = NOW - 1000 >= Number(url.searchParams.get("f[created_at_from_ms]"));
+      return Response.json({ data: inWindow ? [trade("btc"), trade("eth")] : [] });
+    }) as typeof fetch;
+    const data = await loadDataset(new RealIndexer("https://example.test", fetchFn), NOW, null);
+    expect(data.trades).toHaveLength(2);
+    expect(data.trades[0]).toMatchObject({ buyer_fee_paid: "-0.1", seller_fee_paid: "0.02" });
+  });
+
+  it("reads the market list again on refresh, so a new listing appears", async () => {
+    let listed = [{ id: "btc" }];
+    const fetchFn = (async (input: RequestInfo | URL) => Response.json({ data: new URL(String(input)).pathname.endsWith("/markets") ? listed : [] })) as typeof fetch;
+    const api = new RealIndexer("https://example.test", fetchFn);
+    const first = await loadDataset(api, NOW - 60_000, null);
+    listed = [{ id: "btc" }, { id: "nvda" }];
+    expect((await loadDataset(api, NOW, first)).markets).toHaveLength(2);
+  });
+});
