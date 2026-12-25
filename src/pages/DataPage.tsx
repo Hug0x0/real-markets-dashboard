@@ -49,7 +49,9 @@ export function DataPage({ monitor }: { monitor: Monitor }) {
         <header className="panel-head">
           <h2>Coverage checks</h2>
         </header>
-        {manifest ? (
+        {data.source === "demo" ? (
+          <p className="subtle">These checks need real data. The history shown now is generated.</p>
+        ) : manifest ? (
           <ul className="gap-list">
             <li>
               {manifest.coverage.missingHours.length === 0 ? "No hour is missing" : `${manifest.coverage.missingHours.length} hours are missing`} between {dateTime(manifest.coverage.fromMs)} and {dateTime(manifest.coverage.toMs)}.
