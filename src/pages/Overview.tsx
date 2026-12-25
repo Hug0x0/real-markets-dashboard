@@ -87,7 +87,7 @@ function VolumeCard({ monitor }: { monitor: Monitor }) {
       }
       table={buckets ? seriesTable(buckets.starts, buckets.bucketMs, shown) : undefined}
     >
-      {buckets ? <TimeChart kind="bars" height={352} starts={buckets.starts} bucketMs={buckets.bucketMs} series={shown} format={usd} axisFormat={usdAxis} label={`Trading volume by asset class, ${rangeText(range)}`} markers={range === "24H" ? [] : markers} partialLast={isPartial(buckets, timeline?.toMs ?? Infinity) && !cumulative} legend /> : <NoHistory />}
+      {buckets ? <TimeChart kind="bars" height={352} starts={buckets.starts} bucketMs={buckets.bucketMs} series={shown} format={usd} axisFormat={usdAxis} label={`Trading volume by asset class, ${rangeText(range)}`} markers={range === "24H" ? [] : markers} partialFirst={buckets.cutFirst} partialLast={isPartial(buckets, timeline?.toMs ?? Infinity) && !cumulative} legend /> : <NoHistory />}
     </Card>
   );
 }
@@ -128,8 +128,11 @@ function TvlCard({ monitor }: { monitor: Monitor }) {
   const tvl = view?.flows.tvl.slice(view.from) ?? [];
   const series: ChartSeries[] = [{ key: "tvl", label: "TVL", color: "var(--series)", values: tvl }];
   const current = monitor.history?.manifest.flows.currentTvl ?? null;
+  const ratio = tvl.length > 1 && tvl[0] > 0 ? tvl.at(-1)! / tvl[0] : null;
+  // From a near-empty vault at launch, a percentage says nothing.
+  const growth = ratio === null || ratio > 10 ? null : ratio - 1;
   return (
-    <Card title="TVL, USDT0" info="Deposits minus paid-out withdrawals, added up from the first deposit. The end value matches the vault balance the API reports." value={current === null ? undefined : usdCompact(current)} delta={<Delta value={tvl.length > 1 && tvl[0] > 0 ? tvl.at(-1)! / tvl[0] - 1 : null} note="Over the days shown" />} note={monitor.range === "24H" ? "7 days shown" : undefined} table={view ? seriesTable(view.days, DAY_MS, series) : undefined}>
+    <Card title="TVL, USDT0" info="Deposits minus paid-out withdrawals, added up from the first deposit. The end value matches the vault balance the API reports." value={current === null ? undefined : usdCompact(current)} delta={<Delta value={growth} note="Over the days shown" />} note={monitor.range === "24H" ? "7 days shown" : undefined} table={view ? seriesTable(view.days, DAY_MS, series) : undefined}>
       {view ? <TimeChart kind="line" height={124} starts={view.days} bucketMs={DAY_MS} series={series} format={usd} axisFormat={usdAxis} zero={false} label="Total value locked by day" /> : <NoHistory />}
     </Card>
   );
@@ -171,7 +174,7 @@ function FeesCard({ monitor }: { monitor: Monitor }) {
       }
       table={buckets ? seriesTable(buckets.starts, buckets.bucketMs, series) : undefined}
     >
-      {buckets ? <TimeChart kind="bars" starts={buckets.starts} bucketMs={buckets.bucketMs} series={series} format={usd} axisFormat={usdAxis} partialLast={isPartial(buckets, timeline?.toMs ?? Infinity)} label="Net fees over time" /> : <NoHistory />}
+      {buckets ? <TimeChart kind="bars" starts={buckets.starts} bucketMs={buckets.bucketMs} series={series} format={usd} axisFormat={usdAxis} partialFirst={buckets.cutFirst} partialLast={isPartial(buckets, timeline?.toMs ?? Infinity)} label="Net fees over time" /> : <NoHistory />}
     </Card>
   );
 }

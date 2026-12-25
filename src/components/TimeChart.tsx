@@ -21,6 +21,8 @@ type Props = {
   detail?: (index: number) => ReactNode;
   /** The last bucket is still filling up: drawn lighter. */
   partialLast?: boolean;
+  /** The first bucket is only partly inside the range. */
+  partialFirst?: boolean;
   legend?: boolean;
   empty?: string;
 };
@@ -42,7 +44,7 @@ function column(x: number, y: number, w: number, h: number, rounded: boolean, do
   return down ? `M${x},${y}h${w}v${h - r}q0,${r} ${-r},${r}h${2 * r - w}q${-r},0 ${-r},${-r}Z` : `M${x},${y + h}v${r - h}q0,${-r} ${r},${-r}h${w - 2 * r}q${r},0 ${r},${r}v${h - r}Z`;
 }
 
-export function TimeChart({ kind, starts, bucketMs, series, format, axisFormat = format, label, height = 240, markers = [], zero = true, detail, partialLast, legend = series.length > 1, empty = "No data in this range." }: Props) {
+export function TimeChart({ kind, starts, bucketMs, series, format, axisFormat = format, label, height = 240, markers = [], zero = true, detail, partialLast, partialFirst, legend = series.length > 1, empty = "No data in this range." }: Props) {
   const [ref, width] = useWidth<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
   const totals = useMemo(() => starts.map((_, index) => series.reduce((total, item) => total + (item.values[index] ?? 0), 0)), [starts, series]);
@@ -98,7 +100,7 @@ export function TimeChart({ kind, starts, bucketMs, series, format, axisFormat =
       const topKey = parts.findLast(({ value }) => value > 0)?.item.key;
       const bottomKey = parts.findLast(({ value }) => value < 0)?.item.key;
       return (
-        <g key={start} opacity={(hover === null || hover === index ? 1 : 0.5) * (partialLast && index === starts.length - 1 ? 0.6 : 1)}>
+        <g key={start} opacity={(hover === null || hover === index ? 1 : 0.5) * ((partialLast && index === starts.length - 1) || (partialFirst && index === 0) ? 0.6 : 1)}>
           {parts.map(({ item, value }) => {
             const from = value > 0 ? above : below;
             if (value > 0) above += value;
@@ -199,6 +201,7 @@ export function TimeChart({ kind, starts, bucketMs, series, format, axisFormat =
                     <>
                       <b>{bucketLabel(starts[hover], bucketMs)}</b>
                       {partialLast && hover === starts.length - 1 && " · so far"}
+                      {partialFirst && hover === 0 && " · part of the week"}
                       {listed.map(({ item, value }) => (
                         <div key={item.key} className="tip-row">
                           <i style={{ background: item.color }} />
