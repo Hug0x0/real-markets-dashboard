@@ -128,6 +128,11 @@ describe("when the API fails", () => {
       expect(calls).toBe(1);
     }
   });
+  it("reads every page of a market's open positions", async () => {
+    const pages = [{ data: [{ account_id: "a", direction: "Long", size: "1" }], pagination: { next_cursor: "2" } }, { data: [{ account_id: "b", direction: "Short", size: "2" }], pagination: { next_cursor: null } }];
+    const api = new RealIndexer("https://example.test", (async () => Response.json(pages.shift())) as typeof fetch);
+    expect((await api.livePositions("btc")).map((item) => item.direction)).toEqual(["Long", "Short"]);
+  });
   it("knows when the live window is incomplete", async () => {
     const { api } = fakeIndexer();
     const data = await loadDataset(api, NOW, null);

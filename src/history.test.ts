@@ -48,6 +48,9 @@ describe("ranges", () => {
   it("cuts days and groups weeks on Monday", () => {
     expect(metricTotal(rangeBuckets(timeline, "7D", "daily"), "volume")).toEqual([4, 5, 6, 7, 8, 9, 10]);
     const weekly = rangeBuckets(timeline, "All", "weekly");
+    // A 7-day range that does not begin on a Monday cuts its first week short.
+    expect(rangeBuckets(timeline, "7D", "weekly").cutFirst).toBe(new Date(timeline.days.at(-7)!).getUTCDay() !== 1);
+    expect(weekly.cutFirst).toBe(new Date(timeline.days[0]).getUTCDay() !== 1);
     expect(weekly.starts).toEqual([START, START + 7 * DAY_MS]);
     expect(metricTotal(weekly, "volume")).toEqual([28, 27]);
   });
