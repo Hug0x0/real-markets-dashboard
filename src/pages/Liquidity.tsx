@@ -11,7 +11,7 @@ import { usdAxis } from "./shared";
 
 const REFRESH_MS = 15_000;
 const SIZES = [1_000, 5_000, 10_000, 25_000, 50_000, 100_000];
-const bps = (value: number | null | undefined) => (value == null ? "—" : `${value.toFixed(value < 10 ? 2 : 1)} bps`);
+const bps = (value: number | null | undefined) => (value == null ? "—" : `${(Math.abs(value) < 0.005 ? 0 : value).toFixed(value < 10 ? 2 : 1)} bps`);
 const BID = "#1f9fb8";
 const ASK = "#c98500";
 

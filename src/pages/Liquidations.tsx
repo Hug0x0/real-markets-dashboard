@@ -83,7 +83,7 @@ export function Liquidations({ monitor, marketId }: { monitor: Monitor; marketId
       title="Liquidations over time"
       info="Value closed by liquidations per UTC day: size times price over the closing trades. Events that only cancelled orders have no value."
       value={usd(total)}
-      note={[`${count(inRange.length)} events, ${rangeText(range)}`, range === "24H" ? "7 days shown" : null].filter(Boolean).join(" · ")}
+      note={[`${count(inRange.length)} event${inRange.length === 1 ? "" : "s"}, ${rangeText(range)}`, range === "24H" ? "7 days shown" : null].filter(Boolean).join(" · ")}
       table={seriesTable(longs.starts, longs.bucketMs, series)}
     >
       {feed.source === "loading" && !feed.events.length ? <Empty>Loading liquidations…</Empty> : <TimeChart kind="bars" height={marketId ? 220 : 270} starts={longs.starts} bucketMs={longs.bucketMs} series={series} format={usd} axisFormat={usdAxis} partialLast label="Liquidated value by day, longs and shorts" empty="No liquidation in this range." />}
@@ -113,7 +113,7 @@ export function Liquidations({ monitor, marketId }: { monitor: Monitor; marketId
                   </span>
                   <span style={{ minWidth: 74 }}>
                     {usd(item.value)}
-                    <small>{countAxis(item.events)} events</small>
+                    <small>{countAxis(item.events)} event{item.events === 1 ? "" : "s"}</small>
                   </span>
                 </button>
               ))}
