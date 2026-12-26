@@ -46,10 +46,16 @@ function watch(page: Page) {
   });
   return errors;
 }
+/** Reads an answer to change it. If the network drops it, the page gets a lost connection and asks again, as it would for real. */
+async function answer(route: Route) {
+  const response = await route.fetch({ timeout: 60_000 }).catch(() => null);
+  if (!response) await route.abort().catch(() => undefined);
+  return response;
+}
 /** Live trades and collected history are both on screen, and the refresh is over: before that, the page may show the last visit's cache. */
 async function ready(page: Page) {
   await page.waitForSelector(".panel", { timeout: DATA_TIMEOUT });
-  await page.waitForFunction(() => document.querySelector(".badge.live, .badge.demo") && !document.querySelector(".loading-strip") && document.querySelector(".link-button")?.textContent === "Refresh" && !/Loading/.test(document.querySelector("main")?.textContent ?? ""), null, { timeout: DATA_TIMEOUT });
+  await page.waitForFunction(() => document.querySelector(".badge.live") && !document.querySelector(".loading-strip") && document.querySelector(".refresh")?.getAttribute("aria-busy") === "false" && !/Loading/.test(document.querySelector("main")?.textContent ?? ""), null, { timeout: DATA_TIMEOUT });
 }
 const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
@@ -67,7 +73,6 @@ async function views(context: BrowserContext, size: (typeof SIZES)[number]) {
     const problems = [
       (await page.locator("h1").innerText()) === title ? "" : "wrong title",
       missing.length ? `missing ${missing.join(", ")}` : "",
-      (await page.locator(".badge.demo").count()) ? "demo data" : "",
 badText ? `bad text: ${badText}` : "",
       (await page.getByText(NOTICE).count()) ? "" : "no affiliation notice",
       (await overflow(page)) > 0 ? `overflows by ${await overflow(page)}px` : "",
@@ -148,7 +153,8 @@ async function interact(page: Page, errors: string[]) {
 async function unknownMarket(context: BrowserContext) {
   const id = `0x${"ab".repeat(32)}`;
   const add = (entry: (sample: Record<string, unknown>) => Record<string, unknown>) => async (route: Route) => {
-    const response = await route.fetch();
+    const response = await answer(route);
+    if (!response) return;
     const body = (await response.json()) as { data: Record<string, unknown>[] };
     body.data.unshift(entry(body.data[0]));
     await route.fulfill({ response, json: body });
@@ -177,6 +183,26 @@ async function unknownMarket(context: BrowserContext) {
   await page.close();
 }
 
+/** Without the API and without a cache, the page shows loaders and no figure at all, then fills in by itself. */
+async function apiDown(context: BrowserContext) {
+  const page = await context.newPage();
+  let down = true;
+  await page.route(/\/api\/v1\//, (route) => (down ? route.abort() : route.continue()));
+  const shown: string[] = [];
+  for (const { view } of VIEWS) {
+    await page.goto(`${base}?view=${view}`);
+    await page.getByText("Trying again").waitFor({ timeout: 20_000 }).catch(() => shown.push(`${view}: no loader`));
+    const text = await page.locator("main").innerText();
+    if (/\d/.test(text) || (await page.locator("main svg").count()) > 0) shown.push(`${view}: ${text.slice(0, 60)}`);
+  }
+  await page.screenshot({ path: `${OUT}/api-down.png` });
+  check("no data is shown while the API is down, only loaders", shown.length === 0, shown.join("; "));
+  down = false;
+  await page.locator(".kpi strong").first().waitFor({ timeout: 90_000 }).catch(() => undefined);
+  check("the page fills in once the API answers", (await page.locator(".kpi strong").count()) > 0 && (await page.locator(".page-loader").count()) === 0);
+  await page.close();
+}
+
 /** Some trade requests fail for good: the page must say that its 24h figures are incomplete, not pass them off as live. */
 async function failedSlices(context: BrowserContext) {
   const page = await context.newPage();
@@ -190,8 +216,9 @@ async function failedSlices(context: BrowserContext) {
       await new Promise((resolve) => setTimeout(resolve, 500));
       return route.fulfill({ status: 503, body: "" });
     }
+    const response = await answer(route);
+    if (!response) return;
     first = false;
-    const response = await route.fetch();
     const body = (await response.json()) as { data: unknown[]; pagination?: { next_cursor: string | null } };
     await route.fulfill({ response, json: { data: body.data.slice(0, 50), pagination: { next_cursor: "more" } } });
   });
@@ -199,12 +226,12 @@ async function failedSlices(context: BrowserContext) {
   const alert = page.getByRole("alert");
   await alert.waitFor({ timeout: 60_000 }).catch(() => undefined);
   check("missing live hours are announced", (await alert.count()) === 1 && (await page.locator(".badge").first().innerText()) === "PARTIAL");
-  await page.waitForFunction(() => /Updating|Loading/.test(document.querySelector(".link-button")?.textContent ?? ""), null, { timeout: 40_000 });
+  await page.waitForFunction(() => document.querySelector(".refresh")?.getAttribute("aria-busy") === "true", null, { timeout: 40_000 });
   await page.waitForTimeout(300);
-  const retrying = await page.locator(".link-button").innerText();
-  check("the warning stays while it tries again", retrying !== "Refresh" && (await alert.count()) === 1 && (await page.locator(".badge").first().innerText()) === "PARTIAL", retrying);
+  const retrying = await page.locator(".refresh").getAttribute("aria-busy");
+  check("the warning stays while it tries again", retrying === "true" && (await alert.count()) === 1 && (await page.locator(".badge").first().innerText()) === "PARTIAL");
   failing = false;
-  await page.waitForFunction(() => document.querySelector(".badge.live") && !document.querySelector("[role=alert]") && document.querySelector(".link-button")?.textContent === "Refresh", null, { timeout: 90_000 }).then(
+  await page.waitForFunction(() => document.querySelector(".badge.live") && !document.querySelector("[role=alert]") && document.querySelector(".refresh")?.getAttribute("aria-busy") === "false", null, { timeout: 90_000 }).then(
     () => check("the missing hours load by themselves later", true),
     () => check("the missing hours load by themselves later", false),
   );
@@ -214,6 +241,8 @@ async function failedSlices(context: BrowserContext) {
 try {
   const fresh = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   const failure = failedSlices(fresh).finally(() => fresh.close());
+  const offline = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const outage = apiDown(offline).finally(() => offline.close());
   // One context per size: the first page fills the browser cache, the others start from it.
   await Promise.all(
     SIZES.map(async (size) => {
@@ -226,7 +255,7 @@ try {
       await context.close();
     }),
   );
-  await failure;
+  await Promise.all([failure, outage]);
 } catch (error) {
   check("run completes", false, error instanceof Error ? error.message.split("\n").slice(0, 6).join(" ") : String(error));
 } finally {
