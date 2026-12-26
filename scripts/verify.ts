@@ -27,21 +27,19 @@ const report = (result: Awaited<ReturnType<typeof run>>, detail: string) => {
   return result.ok;
 };
 
-const [tests, data] = await Promise.all([run("Tests", "test"), run("Data", "check:data")]);
-// The UI check serves the production build, so it waits for it.
-const build = await run("Build", "build");
+// Nothing here depends on anything else, except the UI check: it serves the production build, so it waits for it.
+const tests = run("Tests", "test");
+const data = run("Data", "check:data");
+const build = run("Build", "build");
+const ui = build.then((result) => (result.ok ? run("UI", "check:ui") : null));
+const last = (output: string) => summary(output).at(-1) ?? "";
+const [testsDone, buildDone, dataDone, uiDone] = await Promise.all([tests, build, data, ui]);
 const results = [
-  report(tests, summary(tests.output).find((line) => line.startsWith("Tests")) ?? ""),
-  report(build, summary(build.output).at(-1) ?? ""),
-  report(data, summary(data.output).at(-1) ?? ""),
+  report(testsDone, summary(testsDone.output).find((line) => line.startsWith("Tests")) ?? ""),
+  report(buildDone, last(buildDone.output)),
+  report(dataDone, last(dataDone.output)),
+  uiDone ? report(uiDone, last(uiDone.output)) : (console.log("FAIL UI (not run: the build failed)"), false),
 ];
-if (build.ok) {
-  const ui = await run("UI", "check:ui");
-  results.push(report(ui, summary(ui.output).at(-1) ?? ""));
-} else {
-  console.log("FAIL UI (not run: the build failed)");
-  results.push(false);
-}
 const passed = results.filter(Boolean).length;
 console.log(`${passed}/4 checks passed. Logs: ${LOGS}/`);
 process.exitCode = passed === 4 ? 0 : 1;
