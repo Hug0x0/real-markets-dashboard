@@ -98,7 +98,7 @@ It runs four checks and prints PASS or FAIL for each:
 - **Funding** history in the API starts on 9 November 2026, also for older markets.
 - **Accounts** are not people, and market makers are included.
 
-The Data page lists every definition with its endpoint. If the API cannot be reached, the app shows generated numbers under a **DEMO DATA** badge.
+The Data page lists every definition with its endpoint. Every number comes from REAL's API: if it cannot be reached, the app shows loaders and keeps trying, never invented data.
 
 ## Configuration
 
@@ -112,4 +112,4 @@ The Data page lists every definition with its endpoint. If the API cannot be rea
 
 ## License
 
-[MIT](LICENSE). Token logos are loaded from CoinGecko, the REAL logo from app.real.xyz; they belong to their owners.
+[MIT](LICENSE). Token logos are loaded from CoinGecko, the REAL logo from app.real.xyz (the tab icon is made from it); they belong to their owners.
