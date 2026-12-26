@@ -154,8 +154,8 @@ function App() {
     };
   }, [api, data, collected, historyData, route.range, navigate]);
 
-  /** Loading stopped early: figures labelled 24h only cover the hours that arrived. */
-  const partial = data !== null && !loading && !coversWindow(data) && !data.coverage.truncated;
+  /** Figures labelled 24h only cover the hours that arrived. Stays on while retrying; only a first load, which shows its own progress, is exempt. */
+  const partial = data !== null && progress === null && !coversWindow(data) && !data.coverage.truncated;
   const demo = data?.source === "demo";
   const stale = data !== null && now - data.fetchedAt > 2 * REFRESH_MS;
   const newCount = monitor?.markets.filter((market) => isNewListing(market.createdAtMs, now)).length ?? 0;
