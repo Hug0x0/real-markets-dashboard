@@ -182,8 +182,14 @@ async function failedSlices(context: BrowserContext) {
   const page = await context.newPage();
   // The first page is cut to leave older hours to fetch, and those requests fail.
   let first = true;
+  let failing = true;
   await page.route(/\/api\/v1\/trades\?/, async (route) => {
-    if (!first) return route.fulfill({ status: 503, body: "" });
+    if (!failing) return route.continue();
+    if (!first) {
+      // Slow failures, so that the page can be looked at in the middle of a retry.
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      return route.fulfill({ status: 503, body: "" });
+    }
     first = false;
     const response = await route.fetch();
     const body = (await response.json()) as { data: unknown[]; pagination?: { next_cursor: string | null } };
@@ -193,7 +199,11 @@ async function failedSlices(context: BrowserContext) {
   const alert = page.getByRole("alert");
   await alert.waitFor({ timeout: 60_000 }).catch(() => undefined);
   check("missing live hours are announced", (await alert.count()) === 1 && (await page.locator(".badge").first().innerText()) === "PARTIAL");
-  await page.unroute(/\/api\/v1\/trades\?/);
+  await page.waitForFunction(() => /Updating|Loading/.test(document.querySelector(".link-button")?.textContent ?? ""), null, { timeout: 40_000 });
+  await page.waitForTimeout(300);
+  const retrying = await page.locator(".link-button").innerText();
+  check("the warning stays while it tries again", retrying !== "Refresh" && (await alert.count()) === 1 && (await page.locator(".badge").first().innerText()) === "PARTIAL", retrying);
+  failing = false;
   await page.waitForFunction(() => document.querySelector(".badge.live") && !document.querySelector("[role=alert]") && document.querySelector(".link-button")?.textContent === "Refresh", null, { timeout: 90_000 }).then(
     () => check("the missing hours load by themselves later", true),
     () => check("the missing hours load by themselves later", false),
