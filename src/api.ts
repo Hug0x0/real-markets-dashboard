@@ -15,7 +15,7 @@ export const WINDOW_MS = DAY_MS;
 /** Waits before asking again after a 5xx or a lost connection, as REAL's documentation advises. */
 const RETRY_DELAYS_MS = [100, 200, 400, 800];
 /** False while the live trades do not reach back 24 hours yet: figures labelled 24h are then too low. */
-export const coversWindow = ({ source, coverage, fetchedAt }: Dataset) => source !== "live" || coverage.fromMs <= fetchedAt - WINDOW_MS + 60_000;
+export const coversWindow = ({ coverage, fetchedAt }: Dataset) => coverage.fromMs <= fetchedAt - WINDOW_MS + 60_000;
 
 /** Keeps only the fields the dashboard reads; raw indexer trades are ~740 bytes each. */
 export function compactTrade(trade: Trade): Trade {
@@ -152,7 +152,7 @@ export type LoadOptions = {
  */
 export async function loadDataset(api: RealIndexer, now: number, previous?: Dataset | null, { signal, onPartial }: LoadOptions = {}): Promise<Dataset> {
   const windowStart = now - WINDOW_MS;
-  const reusable = previous?.source === "live" && previous.coverage.toMs > windowStart + SLICE_MS;
+  const reusable = previous != null && previous.coverage.toMs > windowStart + SLICE_MS;
   const known = reusable ? { from: Math.max(previous.coverage.fromMs, windowStart), to: previous.coverage.toMs } : null;
 
   // Timeline from newest to oldest: the gap since the last load, what we already hold, then any older gap.
@@ -189,7 +189,7 @@ export async function loadDataset(api: RealIndexer, now: number, previous?: Data
       }
     }
     trades.sort((a, b) => a.created_at_ms - b.created_at_ms);
-    return { source: "live", fetchedAt: now, markets: meta![0], tickers: meta![1], trades, coverage: { fromMs, toMs: now, truncated } };
+    return { fetchedAt: now, markets: meta![0], tickers: meta![1], trades, coverage: { fromMs, toMs: now, truncated } };
   };
 
   let lastEmit = 0;

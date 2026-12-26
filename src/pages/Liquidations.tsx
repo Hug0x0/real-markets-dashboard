@@ -15,14 +15,13 @@ export type LiquidationFeed = { events: LiquidationEvent[]; source: "live" | "co
 export function useLiquidations({ api, data, history }: Pick<Monitor, "api" | "data" | "history">): LiquidationFeed {
   const [events, setEvents] = useState<LiquidationEvent[] | "failed" | null>(null);
   useEffect(() => {
-    if (data.source !== "live") return setEvents("failed");
     const controller = new AbortController();
     api.liquidations(controller.signal).then(
       (items) => setEvents(items.map(toEvent)),
       () => !controller.signal.aborted && setEvents("failed"),
     );
     return () => controller.abort();
-  }, [api, data.source, data.fetchedAt]);
+  }, [api, data.fetchedAt]);
   if (Array.isArray(events)) return { events, source: "live" };
   if (history) return { events: [...history.liquidations].reverse(), source: events === null ? "loading" : "collected" };
   return { events: [], source: events === null ? "loading" : "none" };

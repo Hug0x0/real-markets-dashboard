@@ -43,15 +43,13 @@ export function DataPage({ monitor }: { monitor: Monitor }) {
         <Kpi label="Trades collected" value={manifest ? count(manifest.trades) : "—"} note={manifest ? `${Math.round((manifest.coverage.toMs - manifest.coverage.fromMs) / DAY_MS)} days` : "Run npm run collect"} />
         <Kpi label="Coverage" value={manifest ? dateTime(manifest.coverage.toMs) : "—"} note={manifest ? `from ${dateTime(manifest.coverage.fromMs)}` : undefined} />
         <Kpi label="Last collection" value={manifest ? dateTime(manifest.generatedAtMs) : "—"} note="npm run collect" />
-        <Kpi label="Live window" value={data.source === "live" ? dateTime(data.fetchedAt) : "Demo"} note={data.source === "live" ? `from ${dateTime(data.coverage.fromMs)}` : "Generated numbers"} />
+        <Kpi label="Live window" value={dateTime(data.fetchedAt)} note={`from ${dateTime(data.coverage.fromMs)}`} />
       </div>
       <section className="panel defs" aria-label="Coverage checks">
         <header className="panel-head">
           <h2>Coverage checks</h2>
         </header>
-        {data.source === "demo" ? (
-          <p className="subtle">These checks need real data. The history shown now is generated.</p>
-        ) : manifest ? (
+        {manifest ? (
           <ul className="gap-list">
             <li>
               {manifest.coverage.missingHours.length === 0 ? "No hour is missing" : `${manifest.coverage.missingHours.length} hours are missing`} between {dateTime(manifest.coverage.fromMs)} and {dateTime(manifest.coverage.toMs)}.

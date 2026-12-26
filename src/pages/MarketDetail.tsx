@@ -34,7 +34,7 @@ export function MarketDetail({ monitor, marketId, onMarket, now }: Props) {
   const wanted = marketId.toLowerCase();
   const ranked = monitor.markets.filter((item) => item.row).sort((a, b) => b.row!.turnover24h - a.row!.turnover24h);
   const market = ranked.find((item) => item.id.toLowerCase() === wanted || item.base.toLowerCase() === wanted) ?? ranked[0];
-  const { file, loading } = useHourly(market?.id, monitor.data.source === "demo");
+  const { file, loading } = useHourly(market?.id);
   if (!market?.row) return <Empty>No market returned by the API.</Empty>;
   const { row } = market;
   const usage = oiLimitUsage(market, monitor.data.tickers.find((ticker) => ticker.market_id === market.id)?.open_interest);

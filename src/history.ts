@@ -92,7 +92,7 @@ export function buildTimeline(history: History | null, data: Dataset | null): Ti
       if (bar) addFill(bar, trade);
     }
   }
-  return { days, markets, gapFromMs: data !== null && data.source === "live" && !joined && (coversWindow(data) || data.coverage.truncated) ? coverageEnd : null, toMs };
+  return { days, markets, gapFromMs: data !== null && !joined && (coversWindow(data) || data.coverage.truncated) ? coverageEnd : null, toMs };
 }
 
 export type Buckets = { starts: number[]; bucketMs: number; /** The first week begins before the range, so its bar is cut off. */ cutFirst?: boolean; /** Per market, aligned with `starts`. */ markets: Map<string, Bars[]> };

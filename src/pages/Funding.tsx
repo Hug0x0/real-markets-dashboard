@@ -11,16 +11,16 @@ import { RANGE_DAYS, dayStart, loadHourly } from "../history";
 import type { HourlyFile } from "../history-types";
 import { rangeText } from "./shared";
 
-export function useHourly(marketId: string | undefined, demo: boolean): { file: HourlyFile | null; loading: boolean } {
+export function useHourly(marketId: string | undefined): { file: HourlyFile | null; loading: boolean } {
   const [state, setState] = useState<{ id: string; file: HourlyFile | null } | null>(null);
   useEffect(() => {
-    if (!marketId || demo) return;
+    if (!marketId) return;
     const controller = new AbortController();
     void loadHourly(marketId, controller.signal).then((file) => !controller.signal.aborted && setState({ id: marketId, file }));
     return () => controller.abort();
-  }, [marketId, demo]);
+  }, [marketId]);
   const ready = state?.id === marketId;
-  return { file: ready ? state!.file : null, loading: Boolean(marketId) && !demo && !ready };
+  return { file: ready ? state!.file : null, loading: Boolean(marketId) && !ready };
 }
 
 const rateAxis = (value: number) => `${+(value * 100).toFixed(5)}%`;
@@ -28,7 +28,7 @@ const rateAxis = (value: number) => `${+(value * 100).toFixed(5)}%`;
 export function FundingCard({ monitor, market, className }: { monitor: Monitor; market: MarketInfo; className?: string }) {
   const { range, data } = monitor;
   const [annual, setAnnual] = useState(false);
-  const { file, loading } = useHourly(market.id, data.source === "demo");
+  const { file, loading } = useHourly(market.id);
   const interval = settlementMs(market.market);
   const from = data.fetchedAt - RANGE_DAYS[range] * DAY_MS;
   const points = useMemo(() => (file?.funding ?? []).filter(([at]) => at >= from), [file, from]);

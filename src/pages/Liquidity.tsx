@@ -15,12 +15,11 @@ const bps = (value: number | null | undefined) => (value == null ? "—" : `${(M
 const BID = "#1f9fb8";
 const ASK = "#c98500";
 
-export function useDepth({ api, data }: Pick<Monitor, "api" | "data">, marketId: string | undefined) {
+export function useDepth({ api }: Pick<Monitor, "api">, marketId: string | undefined) {
   const [state, setState] = useState<{ id: string; depth: MarketDepth | null; error: string | null } | null>(null);
-  const live = data.source === "live";
   const load = useCallback(
     async (signal?: AbortSignal) => {
-      if (!marketId || !live) return;
+      if (!marketId) return;
       try {
         const depth = await api.depth(marketId, signal);
         if (!signal?.aborted) setState({ id: marketId, depth, error: null });
@@ -29,7 +28,7 @@ export function useDepth({ api, data }: Pick<Monitor, "api" | "data">, marketId:
         if (!signal?.aborted) setState((previous) => ({ id: marketId, depth: previous?.id === marketId ? previous.depth : null, error: String(error instanceof Error ? error.message : error) }));
       }
     },
-    [api, marketId, live],
+    [api, marketId],
   );
   useEffect(() => {
     const controller = new AbortController();
@@ -38,7 +37,7 @@ export function useDepth({ api, data }: Pick<Monitor, "api" | "data">, marketId:
     return () => (controller.abort(), window.clearInterval(timer));
   }, [load]);
   const current = state?.id === marketId ? state : null;
-  return { depth: current?.depth ?? null, error: live ? (current?.error ?? null) : "The order book needs the live API", loading: live && !current, reload: load };
+  return { depth: current?.depth ?? null, error: current?.error ?? null, loading: !current, reload: load };
 }
 
 export function DepthCard({ monitor, market, className }: { monitor: Monitor; market: MarketInfo; className?: string }) {
@@ -137,7 +136,7 @@ function useAllBooks({ api, data, rows }: Monitor) {
   const [books, setBooks] = useState<Map<string, MarketDepth | null>>(new Map());
   const ids = rows.map((row) => row.id).join();
   useEffect(() => {
-    if (data.source !== "live" || !ids) return;
+    if (!ids) return;
     const controller = new AbortController();
     const queue = ids.split(",");
     const worker = async () => {
@@ -148,7 +147,7 @@ function useAllBooks({ api, data, rows }: Monitor) {
     };
     void Promise.all([worker(), worker(), worker()]);
     return () => controller.abort();
-  }, [api, ids, data.source, data.fetchedAt]);
+  }, [api, ids, data.fetchedAt]);
   return books;
 }
 
@@ -284,7 +283,7 @@ export function Liquidity({ monitor }: { monitor: Monitor }) {
                       <td className="asset">
                         <MarketCell info={item} />
                       </td>
-                      <td>{book === undefined && monitor.data.source === "live" ? <span className="subtle">Loading…</span> : book === null ? <span className="subtle">Unavailable</span> : bps(book && spread(book)?.bps)}</td>
+                      <td>{book === undefined ? <span className="subtle">Loading…</span> : book === null ? <span className="subtle">Unavailable</span> : bps(book && spread(book)?.bps)}</td>
                       <td>{within ? usdCompact(within.bids) : "—"}</td>
                       <td>{within ? usdCompact(within.asks) : "—"}</td>
                       <td>{cost("buy")}</td>

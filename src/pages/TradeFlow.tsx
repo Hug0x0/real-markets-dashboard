@@ -3,7 +3,6 @@ import { DAY_MS, HOUR_MS, activeTraders, longShortAccounts, tradeFlow, type Flow
 import type { RealIndexer } from "../api";
 import { Empty, Panel, Tooltip, niceTicks, useWidth, type TipState } from "../charts";
 import { clock, dateTime, hourLabel, trendClass, usd, usdCompact } from "../format";
-import { demoFunding } from "../mock";
 import type { Dataset, FundingPayment } from "../types";
 
 const INTERVALS = [
@@ -42,10 +41,6 @@ export function TradeFlow({ data, row, api }: Props) {
   const traders24h = useMemo(() => activeTraders(marketTrades, data.fetchedAt - DAY_MS), [marketTrades, data.fetchedAt]);
 
   useEffect(() => {
-    if (data.source === "demo") {
-      setPositions({ marketId: row.id, payments: demoFunding(row.id), failed: false });
-      return;
-    }
     const controller = new AbortController();
     setPositions((previous) => (previous?.marketId === row.id ? previous : null));
     api
@@ -53,7 +48,7 @@ export function TradeFlow({ data, row, api }: Props) {
       .then((items) => setPositions({ marketId: row.id, payments: items.map(({ account_id, market_id, direction, size, updated_at_ms }) => ({ id: account_id, market_id, account_id, payment: "0", position_side: direction ?? "", position_size: size, updated_at_ms: updated_at_ms ?? 0 })), failed: false }))
       .catch((error) => !controller.signal.aborted && (console.warn(error), setPositions({ marketId: row.id, payments: [], failed: true })));
     return () => controller.abort();
-  }, [row.id, data.source, data.fetchedAt, api]);
+  }, [row.id, data.fetchedAt, api]);
 
   const ls = positions?.marketId === row.id ? longShortAccounts(positions.payments) : null;
   const buys = flow.reduce((sum, point) => sum + point.buys, 0);

@@ -37,14 +37,13 @@ async function run<T>(mode: IDBTransactionMode, action: (store: IDBObjectStore) 
 export async function readCache(key: string): Promise<Dataset | null> {
   try {
     const value = (await run("readonly", (store) => store.get(key))) as Dataset | undefined;
-    return value?.source === "live" && Array.isArray(value.trades) ? value : null;
+    return value && Array.isArray(value.trades) ? value : null;
   } catch {
     return null;
   }
 }
 
 export async function writeCache(key: string, dataset: Dataset): Promise<void> {
-  if (dataset.source !== "live") return;
   try {
     await run("readwrite", (store) => store.put(dataset, key));
   } catch {

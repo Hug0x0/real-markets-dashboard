@@ -74,7 +74,6 @@ export type Page<T> = { data: T[]; next_cursor: string | null };
 
 /** Everything the dashboard renders, fetched once and refreshed on demand. */
 export type Dataset = {
-  source: "live" | "demo";
   fetchedAt: number;
   markets: Market[];
   tickers: MarketTicker[];

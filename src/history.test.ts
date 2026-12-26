@@ -17,7 +17,7 @@ function history(volumes: number[], toMs = START + volumes.length * DAY_MS): His
   };
 }
 const fill = (at: number, market_id = "btc"): Trade => ({ id: String(at), market_id, side: "Buy", buyer_account_id: "a", seller_account_id: "b", price: "10", volume: "1", buyer_fee_paid: "-0.4", seller_fee_paid: "0.1", created_at_ms: at });
-const live = (fromMs: number, toMs: number, trades: Trade[]): Dataset => ({ source: "live", fetchedAt: toMs, markets: [], tickers: [], trades, coverage: { fromMs, toMs, truncated: false } });
+const live = (fromMs: number, toMs: number, trades: Trade[]): Dataset => ({ fetchedAt: toMs, markets: [], tickers: [], trades, coverage: { fromMs, toMs, truncated: false } });
 
 describe("buildTimeline", () => {
   it("adds only the live fills that come after the collected history", () => {

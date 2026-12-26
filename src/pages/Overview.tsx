@@ -95,10 +95,8 @@ function VolumeCard({ monitor }: { monitor: Monitor }) {
 /** Snapshots taken by the collector, then the live value. */
 export function oiSeries({ history, data, totals }: Monitor, marketId?: string) {
   const points = (history?.oi.snapshots ?? []).map((snapshot) => ({ at: snapshot.at, value: marketId ? (snapshot.markets[marketId] ?? null) : sum(Object.values(snapshot.markets)) }));
-  if (data.source === "live") {
-    const ticker = data.tickers.find((item) => item.market_id === marketId);
-    points.push({ at: data.fetchedAt, value: marketId ? Number(ticker?.open_interest_value ?? 0) : totals.openInterest });
-  }
+  const ticker = data.tickers.find((item) => item.market_id === marketId);
+  points.push({ at: data.fetchedAt, value: marketId ? Number(ticker?.open_interest_value ?? 0) : totals.openInterest });
   return { starts: points.map((point) => point.at), values: points.map((point) => point.value) };
 }
 
