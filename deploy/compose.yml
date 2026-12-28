@@ -26,7 +26,7 @@ services:
     init: true
     user: "1000:1000"
     working_dir: /app
-    command: ["sh", "collect-daily.sh"]
+    command: ["sh", "collect-hourly.sh"]
     environment:
       REAL_CACHE_DIR: /cache
       REAL_DATA_DIR: /data

@@ -1,6 +1,6 @@
 # Private deployment
 
-Two containers on a server with Docker: `web` (nginx, loopback port 3200) and `collector` (runs at start, then daily at 00:02 UTC). Nothing is reachable from outside the server.
+Two containers on a server with Docker: `web` (nginx, loopback port 3200) and `collector` (runs at start, then every hour at two minutes past). Nothing is reachable from outside the server.
 
 - Update the site: `deploy/push.sh user@host`. It builds locally, sends the files over SSH and restarts both containers.
 - Open it: `ssh -N -L 3200:127.0.0.1:3200 user@host`, then http://localhost:3200
