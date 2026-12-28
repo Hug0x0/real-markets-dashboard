@@ -3,14 +3,13 @@ import { PAGES, type MarketInfo, type PageKey } from "../context";
 import { RANGES, type Range } from "../history";
 import { AssetBadge } from "./Market";
 
-const LOGO = "https://app.real.xyz/isologo.svg";
-
 function Brand({ onClick }: { onClick: () => void }) {
-  const [failed, setFailed] = useState(false);
   return (
     <button className="brand" onClick={onClick} aria-label="REAL Monitor, overview">
-      {failed ? "REAL" : <img src={LOGO} alt="REAL" referrerPolicy="no-referrer" onError={() => setFailed(true)} />}
-      <span>Monitor</span>
+      <img src="/favicon.svg" alt="" />
+      <span>
+        REAL <b>Monitor</b>
+      </span>
     </button>
   );
 }

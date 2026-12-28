@@ -42,7 +42,7 @@ function watch(page: Page) {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
-    if (message.type() === "error" && !/coingecko|isologo|fonts\.g/.test(`${message.text()} ${message.location().url}`)) errors.push(message.text());
+    if (message.type() === "error" && !/coingecko|fonts\.g/.test(`${message.text()} ${message.location().url}`)) errors.push(message.text());
   });
   return errors;
 }

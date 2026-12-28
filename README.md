@@ -112,4 +112,4 @@ The Data page lists every definition with its endpoint. Every number comes from 
 
 ## License
 
-[MIT](LICENSE). Token logos are loaded from CoinGecko, the REAL logo from app.real.xyz (the tab icon is made from it); they belong to their owners.
+[MIT](LICENSE). Token logos are loaded from CoinGecko and belong to their owners. The REAL Monitor icon is our own; the REAL logo is not used.

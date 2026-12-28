@@ -55,7 +55,7 @@ h3 { font-size: 13px; font-weight: 500; color: var(--text-2); }
 .sidebar { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 2px; padding: 18px 10px 12px; border-right: 1px solid var(--line); background: linear-gradient(180deg, #080912, var(--bg) 40%); overflow-y: auto; z-index: 40; }
 .brand { display: flex; align-items: center; gap: 9px; padding: 0 8px 14px; border: 0; background: none; font-family: var(--display); font-size: 18px; font-weight: 500; letter-spacing: -0.01em; text-align: left; }
 .brand img { height: 22px; width: auto; display: block; }
-.brand span { color: var(--link); }
+.brand b { color: var(--link); font-weight: inherit; }
 .search-button { display: flex; align-items: center; justify-content: space-between; margin: 0 0 12px; padding: 7px 8px 7px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--panel); color: var(--text-2); }
 .search-button:hover { border-color: var(--brand-2); }
 kbd { padding: 1px 5px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--panel-2); color: var(--muted); font: 500 11px/1.5 var(--mono); }
