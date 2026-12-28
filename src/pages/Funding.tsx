@@ -56,7 +56,7 @@ export function FundingCard({ monitor, market, className }: { monitor: Monitor; 
       }
       table={seriesTable(starts, bucketMs, series)}
     >
-      {loading ? <Empty>Loading funding history…</Empty> : <TimeChart kind="line" height={230} starts={starts} bucketMs={bucketMs} series={series} format={(value) => pct(value, annual ? 2 : 5)} axisFormat={annual ? (value) => `${+(value * 100).toFixed(1)}%` : rateAxis} label={`${market.base} funding rate over time`} empty={file ? "No settlement in this range." : "Needs collected history: run npm run collect."} />}
+      {loading ? <Empty>Loading funding history…</Empty> : <TimeChart kind="line" height={230} starts={starts} bucketMs={bucketMs} series={series} format={(value) => pct(value, annual ? 2 : 5)} axisFormat={annual ? (value) => `${+(value * 100).toFixed(1)}%` : rateAxis} label={`${market.base} funding rate over time`} empty={file ? "No settlement in this range." : "Funding history is unavailable right now."} />}
       {fundingFrom && (range === "All" || from < fundingFrom) && <p className="subtle foot-note">The API's funding history for this market starts {shortDate(fundingFrom)}.</p>}
     </Card>
   );

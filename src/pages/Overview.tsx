@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { DAY_MS, FLOW_BUCKETS, flowBucket, marketFlow, squarify } from "../analytics";
+import { DAY_MS, HOUR_MS, FLOW_BUCKETS, flowBucket, marketFlow, squarify } from "../analytics";
 import { assetClassLabel, sortClasses } from "../assetClass";
 import { Empty, Legend, OTHER_COLOR, SERIES_COLORS, Tooltip, useWidth, type TipState } from "../charts";
 import { Card, Delta, Kpi } from "../components/Card";
@@ -9,6 +9,7 @@ import type { MarketInfo, Monitor } from "../context";
 import { count, dateTime, pct, price, shortDate, usd, usdCompact } from "../format";
 import { RANGE_DAYS, liveBuckets, metricBy, metricTotal, periodChange, rangeBuckets, rangeNote, rangeStart, sum, tradeNetFee, type Bars } from "../history";
 import { daysLive, isNewListing } from "../listings";
+import { timeGaps } from "../timeTicks";
 import { NoHistory, classSeries, countAxis, isPartial, rangeText, runningTotal, usdAxis, useBuckets } from "./shared";
 
 export function Overview({ monitor }: { monitor: Monitor }) {
@@ -23,9 +24,9 @@ export function Overview({ monitor }: { monitor: Monitor }) {
   return (
     <>
       <div className="kpi-strip">
-        <Kpi label="Volume" info="Traded notional (price × size) of every fill since launch, counted once per trade." value={volume ? usdCompact(sum(volume)) : "—"} note={history ? `Since ${shortDate(history.manifest.coverage.fromMs)}` : "Needs npm run collect"} spark={volume ? runningTotal(volume) : undefined} />
+        <Kpi label="Volume" info="Traded notional (price × size) of every fill since launch, counted once per trade." value={volume ? usdCompact(sum(volume)) : "—"} note={history ? `Since ${shortDate(history.manifest.coverage.fromMs)}` : "History unavailable"} spark={volume ? runningTotal(volume) : undefined} />
         <Kpi label="24h volume" info="Sum of the 24h turnover reported by the indexer for every market." value={usdCompact(totals.volume24h)} note={`${count(totals.trades24h)} trades`} spark={metricTotal(hourly, "volume")} />
-        <Kpi label="Open interest" info="Value of open positions reported by the indexer. The API has no history: the line starts at the first local snapshot." value={usdCompact(totals.openInterest)} note={`${count(totals.markets)} markets, now`} spark={snapshots.values} />
+        <Kpi label="Open interest" info="Value of open positions reported by the indexer. The API has no history: the line starts at the first snapshot." value={usdCompact(totals.openInterest)} note={`${count(totals.markets)} markets, now`} spark={snapshots.values} />
         <Kpi label="Net fees" info="Fees paid by traders minus rebates credited to makers, since launch." value={fees ? usdCompact(sum(fees)) : "—"} note={`${usd(fees24h)} in 24h`} spark={fees ? runningTotal(fees) : undefined} />
         <Kpi label="Active accounts" info="Distinct accounts that bought or sold in the last 24 hours. One person can hold several accounts." value={count(totals.activeAccounts24h)} note={history ? `24h · ${count(history.manifest.accounts)} ever traded` : "Last 24h"} spark={history?.daily.accounts.active} />
       </div>
@@ -100,16 +101,24 @@ export function oiSeries({ history, data, totals }: Monitor, marketId?: string) 
   return { starts: points.map((point) => point.at), values: points.map((point) => point.value) };
 }
 
+/** Snapshots come every hour when the collector runs on schedule. Further apart than this, some are missing. */
+const OI_GAP_MS = 3 * HOUR_MS;
+
 export function OpenInterestCard({ monitor, marketId, className = "" }: { monitor: Monitor; marketId?: string; className?: string }) {
   const { starts, values } = oiSeries(monitor, marketId);
   const from = monitor.data.fetchedAt - RANGE_DAYS[monitor.range] * DAY_MS;
   const keep = starts.map((_, index) => index).filter((index) => starts[index] >= from);
   const shown = { starts: keep.map((index) => starts[index]), values: keep.map((index) => values[index]) };
+  // The last point is the live value, not a snapshot.
+  const taken = starts.length - 1;
+  const gaps = timeGaps(shown.starts, OI_GAP_MS);
   const series: ChartSeries[] = [{ key: "oi", label: "Open interest", color: "var(--series)", values: shown.values }];
   return (
-    <Card className={className} title="Open interest" info="The API reports the current value only. The collector stores a snapshot at each run, so this history starts at the first one." value={usdCompact(values.at(-1) ?? 0)} note="now" table={seriesTable(shown.starts, 1, series)}>
-      <TimeChart kind="line" height={124} starts={shown.starts} bucketMs={1} series={series} format={usd} axisFormat={usdAxis} zero={false} label="Open interest snapshots" />
-      <p className="subtle foot-note">{starts.length ? `Starts ${dateTime(starts[0])}, the first snapshot. ${starts.length} so far.` : "No snapshot yet."}</p>
+    <Card className={className} title="Open interest" info="The API reports the current value only. This history is built from regular snapshots, so it starts at the first one." value={usdCompact(values.at(-1) ?? 0)} note="now" table={seriesTable(shown.starts, 1, series)}>
+      <TimeChart kind="line" height={124} starts={shown.starts} bucketMs={1} series={series} format={usd} axisFormat={usdAxis} zero={false} maxGapMs={OI_GAP_MS} label="Open interest snapshots" />
+      <p className="subtle foot-note">{taken ? `Starts ${dateTime(starts[0])}, the first snapshot. ${taken} so far.` : "No snapshot yet."}
+        {gaps.length === 1 && ` None between ${dateTime(gaps[0].from)} and ${dateTime(gaps[0].to)}.`}
+        {gaps.length > 1 && ` ${gaps.length} periods have none.`}</p>
     </Card>
   );
 }

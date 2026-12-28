@@ -33,7 +33,7 @@ export function NoHistory({ what = "This chart" }: { what?: string }) {
   return (
     <div className="empty">
       <p>
-        {what} needs collected history. Run <code>npm run collect</code>, or choose 24H for live data.
+        {what} needs trade history, which is unavailable right now. Choose 24H for live data.
       </p>
     </div>
   );
@@ -47,7 +47,7 @@ export function CoverageNote({ history, timeline }: Pick<Monitor, "history" | "t
     <p className="notice">
       {timeline?.gapFromMs && (
         <>
-          Collected history ends {dateTime(toMs)}; the live trades do not reach back that far, so longer ranges stop there. Run <code>npm run collect</code> to fill the gap.{" "}
+          Trade history is complete up to {dateTime(toMs)}, so ranges longer than 24H stop there. Choose 24H for live data.{" "}
         </>
       )}
       {missingHours.length > 0 && <>{missingHours.length} hour{missingHours.length === 1 ? " is" : "s are"} missing from the collected history: totals over long ranges are too low.</>}

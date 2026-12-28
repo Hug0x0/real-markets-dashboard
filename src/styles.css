@@ -166,6 +166,7 @@ kbd { padding: 1px 5px; border: 1px solid var(--line-strong); border-radius: 4px
 .grid-line, .chart line.grid { stroke: #1a1c28; stroke-width: 1; }
 .chart line.grid { display: inline; }
 .chart line.baseline { stroke: #333647; stroke-width: 1; }
+.chart rect.no-data { fill: rgba(255, 255, 255, 0.025); }
 .chart line.crosshair { stroke: #6b6e80; stroke-width: 1; }
 .chart text.axis { fill: var(--muted); font: 400 11px var(--mono); font-variant-numeric: tabular-nums; }
 .chart text.value { fill: var(--text); font: 500 11px var(--mono); }

@@ -69,7 +69,7 @@ async function views(context: BrowserContext, size: (typeof SIZES)[number]) {
     await page.waitForTimeout(700);
     const body = await page.evaluate(() => document.body.innerText);
     const missing = text.filter((item) => !body.toLowerCase().includes(item.toLowerCase()));
-    const badText = /.{0,30}([Nn]eeds collected history|[Nn]ot collected yet|\bNaN|undefined|Infinity).{0,20}/.exec(body)?.[0];
+    const badText = /.{0,30}(npm run|[Hh]istory,? (?:which )?is unavailable|History unavailable|[Nn]ot collected yet|\bNaN|undefined|Infinity).{0,20}/.exec(body)?.[0];
     const problems = [
       (await page.locator("h1").innerText()) === title ? "" : "wrong title",
       missing.length ? `missing ${missing.join(", ")}` : "",

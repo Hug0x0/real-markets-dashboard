@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { DAY_MS, HOUR_MS } from "../analytics";
 import { Empty, Legend, Tooltip, niceTicks, useWidth } from "../charts";
+import { timeGaps, timeTicks } from "../timeTicks";
 
 export type ChartSeries = { key: string; label: string; color: string; values: (number | null)[] };
 type Props = {
@@ -23,6 +24,8 @@ type Props = {
   partialLast?: boolean;
   /** The first bucket is only partly inside the range. */
   partialFirst?: boolean;
+  /** For snapshots taken at irregular times: labels follow the clock, and the line breaks where two points are further apart than this. */
+  maxGapMs?: number;
   legend?: boolean;
   empty?: string;
 };
@@ -44,7 +47,7 @@ function column(x: number, y: number, w: number, h: number, rounded: boolean, do
   return down ? `M${x},${y}h${w}v${h - r}q0,${r} ${-r},${r}h${2 * r - w}q${-r},0 ${-r},${-r}Z` : `M${x},${y + h}v${r - h}q0,${-r} ${r},${-r}h${w - 2 * r}q${r},0 ${r},${r}v${h - r}Z`;
 }
 
-export function TimeChart({ kind, starts, bucketMs, series, format, axisFormat = format, label, height = 240, markers = [], zero = true, detail, partialLast, partialFirst, legend = series.length > 1, empty = "No data in this range." }: Props) {
+export function TimeChart({ kind, starts, bucketMs, series, format, axisFormat = format, label, height = 240, markers = [], zero = true, detail, partialLast, partialFirst, maxGapMs, legend = series.length > 1, empty = "No data in this range." }: Props) {
   const [ref, width] = useWidth<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
   const totals = useMemo(() => starts.map((_, index) => series.reduce((total, item) => total + (item.values[index] ?? 0), 0)), [starts, series]);
@@ -80,6 +83,8 @@ export function TimeChart({ kind, starts, bucketMs, series, format, axisFormat =
 
   const every = Math.max(1, Math.ceil(starts.length / Math.max(2, Math.floor(plotW / 84))));
   const labelled = starts.map((_, index) => index).filter((index) => (starts.length <= 2 ? true : index % every === Math.floor(every / 2)));
+  const labels = maxGapMs && kind === "line" ? timeTicks(first, starts.at(-1)!, Math.max(2, Math.floor(plotW / 84))).map((at) => ({ at, x: pad.left + (spanMs > 0 ? ((at - first) / spanMs) * plotW : plotW / 2) })) : labelled.map((index) => ({ at: starts[index], x: x(index) }));
+  const gaps = maxGapMs && kind === "line" ? timeGaps(starts, maxGapMs).map(({ from, to }) => ({ from, x: x(starts.indexOf(from)), end: x(starts.indexOf(to)) })) : [];
   const markerX = (at: number) => (kind === "bars" ? pad.left + ((at - first) / bucketMs) * slot : pad.left + (spanMs > 0 ? ((at - first) / spanMs) * plotW : 0));
   const visibleMarkers = markers.filter((marker) => marker.at >= first && marker.at <= starts.at(-1)! + bucketMs).map((marker) => ({ ...marker, x: markerX(marker.at) })).sort((a, b) => a.x - b.x);
 
@@ -130,7 +135,7 @@ export function TimeChart({ kind, starts, bucketMs, series, format, axisFormat =
       item.values.forEach((value, index) => {
         if (value === null || !Number.isFinite(value)) return;
         const run = runs.at(-1);
-        if (run && run.at(-1) === index - 1) run.push(index);
+        if (run && run.at(-1) === index - 1 && !(maxGapMs && starts[index] - starts[index - 1] > maxGapMs)) run.push(index);
         else runs.push([index]);
       });
       const end = runs.at(-1)?.at(-1);
@@ -175,10 +180,20 @@ export function TimeChart({ kind, starts, bucketMs, series, format, axisFormat =
               </g>
             );
           })}
+          {gaps.map((gap) => (
+            <g key={gap.from}>
+              <rect className="no-data" x={gap.x} y={pad.top} width={gap.end - gap.x} height={plotH} />
+              {gap.end - gap.x > 90 && (
+                <text className="axis" x={(gap.x + gap.end) / 2} y={pad.top + plotH / 2 + 4} textAnchor="middle">
+                  No snapshots
+                </text>
+              )}
+            </g>
+          ))}
           {marks}
-          {labelled.map((index) => (
-            <text key={index} className="axis" x={Math.min(width - 24, Math.max(pad.left, x(index)))} y={height - 6} textAnchor="middle">
-              {tickLabel(starts[index], bucketMs, spanMs)}
+          {labels.map((item) => (
+            <text key={item.at} className="axis" x={Math.min(width - 24, Math.max(pad.left, item.x))} y={height - 6} textAnchor="middle">
+              {tickLabel(item.at, bucketMs, spanMs)}
             </text>
           ))}
           {hover !== null && kind !== "bars" && (

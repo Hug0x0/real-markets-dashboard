@@ -40,9 +40,9 @@ export function DataPage({ monitor }: { monitor: Monitor }) {
   return (
     <>
       <div className="kpi-strip four">
-        <Kpi label="Trades collected" value={manifest ? count(manifest.trades) : "—"} note={manifest ? `${Math.round((manifest.coverage.toMs - manifest.coverage.fromMs) / DAY_MS)} days` : "Run npm run collect"} />
+        <Kpi label="Trades collected" value={manifest ? count(manifest.trades) : "—"} note={manifest ? `${Math.round((manifest.coverage.toMs - manifest.coverage.fromMs) / DAY_MS)} days` : "History unavailable"} />
         <Kpi label="Coverage" value={manifest ? dateTime(manifest.coverage.toMs) : "—"} note={manifest ? `from ${dateTime(manifest.coverage.fromMs)}` : undefined} />
-        <Kpi label="Last collection" value={manifest ? dateTime(manifest.generatedAtMs) : "—"} note="npm run collect" />
+        <Kpi label="Last collection" value={manifest ? dateTime(manifest.generatedAtMs) : "—"} note={!manifest ? "History unavailable" : timeline?.gapFromMs ? "Live window starts later" : "Live data takes over from here"} />
         <Kpi label="Live window" value={dateTime(data.fetchedAt)} note={`from ${dateTime(data.coverage.fromMs)}`} />
       </div>
       <section className="panel defs" aria-label="Coverage checks">
@@ -58,10 +58,10 @@ export function DataPage({ monitor }: { monitor: Monitor }) {
               Trade IDs count up from 1 on each market. {missingFills === 0 ? `Every ID up to the last one is stored, on all ${checks.length} markets.` : `${count(missingFills)} IDs are missing out of ${count(manifest.trades + missingFills)}.`}
             </li>
             <li>{flowGap === null ? "The API reported no vault balance to compare with deposits." : `Deposits minus withdrawals differ from the vault balance reported by the API by ${usd(Math.abs(flowGap))}.`}</li>
-            <li>{timeline?.gapFromMs ? `The live window does not reach back to the last collection (${dateTime(timeline.gapFromMs)}). Collect again to close the gap.` : "The live window joins the collected history without a gap."}</li>
+            <li>{timeline?.gapFromMs ? `The live window does not reach back to the last collection (${dateTime(timeline.gapFromMs)}). The next collection closes the gap.` : "The live window joins the collected history without a gap."}</li>
           </ul>
         ) : (
-          <p className="subtle">No collected history was found. Everything outside the last 24 hours needs it: run <code>npm run collect</code>.</p>
+          <p className="subtle">Trade history is unavailable right now. Only the last 24 hours are shown.</p>
         )}
       </section>
       <section className="panel defs" aria-label="Known gaps">
@@ -69,7 +69,7 @@ export function DataPage({ monitor }: { monitor: Monitor }) {
           <h2>Known gaps</h2>
         </header>
         <ul className="gap-list">
-          <li>Open interest has no history in the API. {oiStart ? `Ours starts ${dateTime(oiStart)}, at the first local snapshot, and gains a point at each collection.` : "It starts at the first collection."}</li>
+          <li>Open interest has no history in the API. {oiStart ? `Ours starts ${dateTime(oiStart)}, at the first snapshot, and gains a point at each collection.` : "It starts at the first collection."}</li>
           <li>Settled funding rates start {manifest?.fundingFromMs ? dateTime(manifest.fundingFromMs) : "later than launch"} in the API, also for markets that are older.</li>
           <li>REAL publishes no list of upcoming markets that we know of, so none is shown.</li>
           <li>The API has no candles. Prices come from fills, so an hour or a day without a trade has no price.</li>
