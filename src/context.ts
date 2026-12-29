@@ -13,6 +13,7 @@ export const PAGES = [
   { key: "funding", label: "Funding", group: "Risk", ranged: true },
   { key: "liquidations", label: "Liquidations", group: "Risk", ranged: true },
   { key: "accounts", label: "Accounts", group: "Users", ranged: true },
+  { key: "bridge", label: "Bridge", group: "Users", ranged: true },
   { key: "data", label: "Data", group: "foot", ranged: false },
 ] as const;
 export type PageKey = (typeof PAGES)[number]["key"];

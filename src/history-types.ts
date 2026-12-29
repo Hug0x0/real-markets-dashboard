@@ -83,3 +83,22 @@ export type OiFile = {
 };
 export type FlowsFile = { days: number[]; deposits: number[]; withdrawals: number[]; tvl: number[] };
 export type MarketRecord = { id: string; symbol: string; createdAtMs: number };
+
+/** One USDT0 transfer between Ethereum and IOTA. Wallet addresses are left out. */
+export type BridgeTransfer = {
+  /** in: Ethereum to IOTA. out: IOTA to Ethereum. */
+  direction: "in" | "out";
+  /** Counts up from 1 in each direction, so a missing transfer shows. */
+  nonce: number;
+  amount: number;
+  sentAt: number;
+  /** Null until it has arrived. */
+  receivedAt: number | null;
+  /** LayerZero's own status name. */
+  status: string;
+  ethereumTx: string | null;
+  iotaTx: string | null;
+  /** The same amount was deposited on REAL within 24 hours of its arrival. */
+  deposited: boolean;
+};
+export type BridgeFile = { collectedAtMs: number; transfers: BridgeTransfer[] };

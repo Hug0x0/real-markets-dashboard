@@ -21,6 +21,7 @@ const VIEWS = [
   { view: "funding", title: "Funding", text: ["Funding ranking", "Annualized", "Position cost"] },
   { view: "liquidations", title: "Liquidations", text: ["Liquidations over time", "By market", "Events", "Transaction"] },
   { view: "accounts", title: "Accounts", text: ["Daily active accounts", "Weekly trader retention"] },
+  { view: "bridge", title: "Bridge", text: ["Bridge transfers over time", "Delivery time", "USDT0 on IOTA and REAL TVL", "Then deposited on REAL"] },
   { view: "data", title: "Data", text: ["Metric definitions", "Known gaps", "Coverage checks"] },
 ] as const;
 const NOTICE = "not affiliated with Real Markets";
@@ -143,7 +144,7 @@ async function interact(page: Page, errors: string[]) {
   await page.goto(`${base}?view=analytics&market=ETH`);
   await ready(page);
   check("old analytics URL still works", (await page.locator(".ticker-strip select").evaluate((select: HTMLSelectElement) => select.selectedOptions[0].text)).startsWith("ETH"));
-  for (const [name, target] of [["trades", "analytics&market=ETH"], ["liquidations", "liquidations"]]) {
+  for (const [name, target] of [["trades", "analytics&market=ETH"], ["liquidations", "liquidations"], ["bridge transfers", "bridge"]]) {
     await page.goto(`${base}?view=${target}`);
     await ready(page);
     const links = await page.locator('tbody a[href^="https://realscan.xyz/tx/"]').count();
@@ -175,7 +176,7 @@ async function unknownMarket(context: BrowserContext) {
     const target = view.startsWith("analytics") ? "analytics&market=ZZTEST" : view;
     await page.goto(`${base}?view=${target}`);
     await ready(page);
-    const found = view === "accounts" || view === "liquidations" ? true : await page.evaluate(() => document.body.innerText.includes("ZZTEST") || [...document.querySelectorAll("option")].some((option) => option.text.includes("ZZTEST")));
+    const found = view === "accounts" || view === "liquidations" || view === "bridge" ? true : await page.evaluate(() => document.body.innerText.includes("ZZTEST") || [...document.querySelectorAll("option")].some((option) => option.text.includes("ZZTEST")));
     if (!found) missing.push(view);
     if ((await overflow(page)) > 0) missing.push(`${view} overflows`);
   }

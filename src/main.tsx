@@ -10,6 +10,7 @@ import { count, dateTime } from "./format";
 import { RANGES, buildTimeline, loadHistory, type History, type Range } from "./history";
 import { isNewListing } from "./listings";
 import { Accounts } from "./pages/Accounts";
+import { Bridge } from "./pages/Bridge";
 import { DataPage } from "./pages/DataPage";
 import { Funding } from "./pages/Funding";
 import { Liquidations } from "./pages/Liquidations";
@@ -245,6 +246,8 @@ function Page({ monitor, route, now, onMarket }: { monitor: Monitor; route: Rout
       return <Liquidity monitor={monitor} />;
     case "accounts":
       return <Accounts monitor={monitor} />;
+    case "bridge":
+      return <Bridge monitor={monitor} />;
     case "data":
       return <DataPage monitor={monitor} />;
   }

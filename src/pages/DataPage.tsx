@@ -17,6 +17,9 @@ const METRICS: [name: string, definition: string, source: string][] = [
   ["Weekly retention", "Accounts active in a week and in the week before, divided by accounts active the week before. Weeks start on Monday, UTC. The running week is left out.", "/trades, collected"],
   ["TVL", "Running sum of deposits minus paid-out withdrawals.", "/deposits, /withdrawals; compared with /assets current_tvl"],
   ["Net deposits", "Deposits minus completed withdrawals per UTC day.", "/deposits, /withdrawals"],
+  ["Bridge transfers", "USDT0 sent between Ethereum and IOTA, dated by departure. Empty test messages are left out.", "LayerZero Scan, collected"],
+  ["USDT0 on IOTA", "Running sum of what arrived from Ethereum minus what left for it.", "LayerZero Scan, collected"],
+  ["Then deposited on REAL", "Arrivals on IOTA followed within 24 hours by a deposit of exactly the same amount, each deposit counted once.", "LayerZero Scan and /deposits, collected"],
   ["Funding rate", "Rate per settlement. The ranking uses the next rate; the history uses settled rates.", "/markets/tickers perp_next_funding_rate; /funding-rates/historic"],
   ["Annualized funding", "Rate × settlements per year, without compounding, from the market's own settlement interval.", "/markets funding.settlement_frequency_ms"],
   ["Liquidated value", "Size × price summed over the closing trades of each liquidation. Empty when only orders were cancelled.", "/liquidations filled_value"],
@@ -73,6 +76,7 @@ export function DataPage({ monitor }: { monitor: Monitor }) {
         </header>
         <ul className="gap-list">
           <li>Open interest has no history in the API. Ours is rebuilt from trades, so it stops at the last collection; only the current value comes from the API.</li>
+          <li>Bridge transfers stop at the last collection. They cover USDT0 between Ethereum and IOTA only, and wallet addresses are not kept.</li>
           <li>The API gives no settlement transaction for the oldest trades, so older liquidations have no RealScan link.</li>
           <li>Settled funding rates start {manifest?.fundingFromMs ? dateTime(manifest.fundingFromMs) : "later than launch"} in the API, also for markets that are older.</li>
           <li>REAL publishes no list of upcoming markets that we know of, so none is shown.</li>

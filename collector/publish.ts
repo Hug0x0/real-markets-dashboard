@@ -1,5 +1,6 @@
 /** Rebuilds `public/data/` from the raw cache. */
 import { HISTORY_VERSION, type LiquidationRecord, type Manifest, type MarketRecord } from "../src/history-types.ts";
+import { bridgeFile, type BridgeCache } from "./bridge.ts";
 import { Aggregator, dailyFlows, publicLiquidation } from "./aggregate.ts";
 import { liquidationKey, type LiquidationTransactions, type Meta, type OiSnapshot, type RawDeposit, type RawLiquidation, type RawWithdrawal } from "./fetch.ts";
 import { OpenInterest } from "./open-interest.ts";
@@ -30,7 +31,8 @@ export function publish(meta: Meta, log: (line: string) => void) {
   const transactions = readJson<LiquidationTransactions>(cachePath("liquidation-tx.json"), {});
   const liquidations: LiquidationRecord[] = readJson<RawLiquidation[]>(cachePath("liquidations.json"), []).map((item) => publicLiquidation(item, transactions[liquidationKey(item)])).sort((a, b) => a.at - b.at);
   const oi = openInterest.finish();
-  const flows = dailyFlows(readJson<RawDeposit[]>(cachePath("deposits.json"), []), readJson<RawWithdrawal[]>(cachePath("withdrawals.json"), []), meta.fetchedAt);
+  const deposits = readJson<RawDeposit[]>(cachePath("deposits.json"), []);
+  const flows = dailyFlows(deposits, readJson<RawWithdrawal[]>(cachePath("withdrawals.json"), []), meta.fetchedAt);
   const total = (list: number[]) => Number(list.reduce((sum, value) => sum + value, 0).toFixed(2));
   const tvl = (field: "current_tvl" | "max_tvl") => (meta.assets.length ? meta.assets.reduce((sum, asset) => sum + Number(asset[field] ?? 0), 0) : null);
   const fundingStarts = [...funding.values()].filter((list) => list.length).map((list) => list[0][0]);
@@ -53,6 +55,8 @@ export function publish(meta: Meta, log: (line: string) => void) {
   writeJson(outputPath("oi.json"), oi);
   writeJson(outputPath("flows.json"), flows);
   writeJson(outputPath("markets.json"), markets);
+  const bridge = readJson<BridgeCache | null>(cachePath("bridge.json"), null);
+  if (bridge) writeJson(outputPath("bridge.json"), bridgeFile(bridge, deposits));
   writeJson(outputPath("manifest.json"), manifest);
   log(`published ${trades} trades from ${new Date(fromMs).toISOString()} to ${new Date(toMs).toISOString()}, ${missingHours.length} missing hours`);
 }

@@ -1,10 +1,10 @@
 /** Reads the collector's files, joins them with the live 24h window, and cuts them into the ranges the charts use. */
 import { coversWindow } from "./api";
 import { DAY_MS, HOUR_MS, isTakerBuy, notional, num } from "./analytics";
-import { HISTORY_VERSION, type DailyFile, type FlowsFile, type HourlyFile, type LiquidationRecord, type Manifest, type MarketRecord, type OiFile } from "./history-types";
+import { HISTORY_VERSION, type BridgeFile, type DailyFile, type FlowsFile, type HourlyFile, type LiquidationRecord, type Manifest, type MarketRecord, type OiFile } from "./history-types";
 import type { Dataset, Trade } from "./types";
 
-export type History = { manifest: Manifest; daily: DailyFile; oi: OiFile; flows: FlowsFile; liquidations: LiquidationRecord[]; markets: MarketRecord[] };
+export type History = { manifest: Manifest; daily: DailyFile; oi: OiFile; flows: FlowsFile; liquidations: LiquidationRecord[]; markets: MarketRecord[]; /** Null when the transfers were never collected: every other page still works. */ bridge: BridgeFile | null };
 export const RANGES = ["24H", "7D", "30D", "90D", "All"] as const;
 export type Range = (typeof RANGES)[number];
 export type Interval = "hourly" | "daily" | "weekly";
@@ -29,8 +29,8 @@ export async function loadHistory(signal?: AbortSignal): Promise<History | null>
   try {
     const manifest = await readFile<Manifest>("manifest.json", signal);
     if (manifest.version !== HISTORY_VERSION) return null;
-    const [daily, oi, flows, liquidations, markets] = await Promise.all([readFile<DailyFile>("daily.json", signal), readFile<OiFile>("oi.json", signal), readFile<FlowsFile>("flows.json", signal), readFile<LiquidationRecord[]>("liquidations.json", signal), readFile<MarketRecord[]>("markets.json", signal)]);
-    return { manifest, daily, oi, flows, liquidations, markets };
+    const [daily, oi, flows, liquidations, markets, bridge] = await Promise.all([readFile<DailyFile>("daily.json", signal), readFile<OiFile>("oi.json", signal), readFile<FlowsFile>("flows.json", signal), readFile<LiquidationRecord[]>("liquidations.json", signal), readFile<MarketRecord[]>("markets.json", signal), readFile<BridgeFile>("bridge.json", signal).catch(() => null)]);
+    return { manifest, daily, oi, flows, liquidations, markets, bridge };
   } catch {
     return null;
   }

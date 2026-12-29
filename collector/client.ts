@@ -17,7 +17,7 @@ export class QueryTimeoutError extends Error {}
 export class HttpError extends Error {
   readonly status: number;
   constructor(status: number, path: string) {
-    super(`REAL API ${path} returned ${status}`);
+    super(`API ${path} returned ${status}`);
     this.status = status;
   }
 }
@@ -64,7 +64,7 @@ export class CollectorClient {
       let wait = backoffDelay(attempt);
       const sent = performance.now();
       const controller = new AbortController();
-      const giveUp = () => controller.abort(new Error(`REAL API ${path} sent nothing for ${IDLE_TIMEOUT_MS / 1000} s`));
+      const giveUp = () => controller.abort(new Error(`API ${path} sent nothing for ${IDLE_TIMEOUT_MS / 1000} s`));
       let idle = setTimeout(giveUp, IDLE_TIMEOUT_MS);
       try {
         const response = await this.fetchFn(url, { signal: controller.signal });
@@ -85,7 +85,7 @@ export class CollectorClient {
           return JSON.parse(text);
         }
         await response.body?.cancel();
-        if (response.status === 504) throw new QueryTimeoutError(`REAL API ${path} timed out`);
+        if (response.status === 504) throw new QueryTimeoutError(`API ${path} timed out`);
         failure = new HttpError(response.status, path);
         if (response.status < 500 && response.status !== 429) throw failure;
         const retryAfter = Number(response.headers.get("retry-after"));
@@ -105,7 +105,7 @@ export class CollectorClient {
 
   async page<T>(path: string, params: Params): Promise<RawPage<T>> {
     const body = (await this.json(path, params)) as { data?: T[]; pagination?: { next_cursor?: string | null } };
-    if (!Array.isArray(body.data)) throw new Error(`REAL API ${path} returned no data array`);
+    if (!Array.isArray(body.data)) throw new Error(`API ${path} returned no data array`);
     return { data: body.data, next: body.pagination?.next_cursor || null };
   }
 

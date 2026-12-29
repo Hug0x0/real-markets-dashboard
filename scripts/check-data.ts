@@ -4,10 +4,11 @@
  */
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { LAYERZERO_URL, fetchTransfers } from "../collector/bridge.ts";
 import { CollectorClient, pool } from "../collector/client.ts";
 import { liquidationKey, type RawAsset, type RawLiquidation, type RawMarket } from "../collector/fetch.ts";
 import { DAY_MS, HOUR_MS, fetchTrades, tradeKey } from "../collector/trades.ts";
-import type { DailyFile, FlowsFile, HourlyFile, LiquidationRecord, Manifest, OiFile } from "../src/history-types.ts";
+import type { BridgeFile, DailyFile, FlowsFile, HourlyFile, LiquidationRecord, Manifest, OiFile } from "../src/history-types.ts";
 
 const DIR = process.env.REAL_DATA_DIR || "public/data";
 const LAUNCH = Date.parse("2026-09-28T00:00:00Z");
@@ -59,7 +60,17 @@ check("open interest covers the whole history", oi.fromMs === coverage.fromMs &&
 const oiError = Math.max(...oi.checks.map((item) => Math.abs(item.rebuilt / item.api - 1)));
 check("rebuilt open interest matches the API", oi.checks.length > 0 && oiError <= OI_TOLERANCE, `${oi.checks.length} past values compared, at most ${(oiError * 100).toFixed(2)}% apart`);
 
-// Privacy: the only 32-byte hex values allowed in the files are market IDs.
+const bridge = read<BridgeFile>("bridge.json");
+const gaps = (["in", "out"] as const).map((direction) => {
+  const nonces = new Set(bridge.transfers.filter((item) => item.direction === direction).map((item) => item.nonce));
+  return Math.max(0, ...nonces) - nonces.size;
+});
+check("no bridge transfer is missing", bridge.transfers.length > 0 && gaps.every((gap) => gap === 0), `${bridge.transfers.length} transfers, ${gaps[0]} missing to IOTA, ${gaps[1]} to Ethereum`);
+const onIota = total(bridge.transfers.map((item) => (item.direction === "out" ? -item.amount : item.receivedAt === null ? 0 : item.amount)));
+// USDT0 only reaches IOTA over the bridge, so REAL cannot hold more than what is there.
+check("USDT0 on IOTA covers the vault", currentTvl !== null && onIota >= currentTvl * (1 - TOLERANCE), `${onIota.toFixed(2)} on IOTA, ${currentTvl} in the vault`);
+
+// Privacy: the only 32-byte hex values allowed in the files are market IDs and Ethereum transactions.
 const files = (dir: string): string[] => readdirSync(dir).flatMap((name) => (statSync(join(dir, name)).isDirectory() ? files(join(dir, name)) : [join(dir, name)]));
 const publishedFiles = files(DIR);
 const marketIds = new Set(Object.keys(daily.markets));
@@ -74,6 +85,7 @@ for (const file of publishedFiles) {
 const client = new CollectorClient();
 const [markets, assets] = await Promise.all([client.all<RawMarket>("/api/v1/markets"), client.all<RawAsset>("/api/v1/assets")]);
 for (const asset of assets.items) foreign.delete(asset.id);
+for (const { ethereumTx } of bridge.transfers) if (ethereumTx?.length === 66) foreign.delete(ethereumTx);
 check("no account ID is published", foreign.size === 0 && accountFields === 0, `${publishedFiles.length} files, ${foreign.size} unknown IDs, ${accountFields} account fields`);
 
 // Against the API
@@ -83,6 +95,10 @@ const stored = new Map(published.map((item) => [`${item.id}:${item.marketId}`, i
 const absent = liquidations.filter((item) => !stored.has(liquidationKey(item)));
 const [storedValue, apiValue] = [total(liquidations.map((item) => stored.get(liquidationKey(item))?.value ?? 0)), total(liquidations.map((item) => Number(item.filled_value ?? 0)))];
 check("every liquidation is present with its value", absent.length === 0 && near(storedValue, apiValue, TOLERANCE), `${liquidations.length} rows, stored $${storedValue.toFixed(2)}, API $${apiValue.toFixed(2)}, ${absent.length} missing`);
+const delivered = Object.values(await fetchTransfers(new CollectorClient(LAYERZERO_URL), {})).filter((item) => item.amount > 0 && item.receivedAt !== null && item.receivedAt <= bridge.collectedAtMs - 600_000);
+const bridged = new Map(bridge.transfers.map((item) => [`${item.direction}${item.nonce}`, item]));
+const wrong = delivered.filter((item) => bridged.get(`${item.direction}${item.nonce}`)?.amount !== item.amount);
+check("bridge transfers match LayerZero", delivered.length > 0 && wrong.length === 0, `${delivered.length} delivered transfers read again, ${wrong.length} different`);
 const missing = markets.items.filter((market) => !daily.markets[market.id]);
 check("every live market is present", missing.length === 0, missing.length ? `missing ${missing.map((market) => market.symbol).join(", ")}` : `${markets.items.length} markets`);
 const nvda = markets.items.find((market) => market.symbol.startsWith("NVDA"));
