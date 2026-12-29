@@ -24,7 +24,7 @@ type Props = {
   partialLast?: boolean;
   /** The first bucket is only partly inside the range. */
   partialFirst?: boolean;
-  /** For snapshots taken at irregular times: labels follow the clock, and the line breaks where two points are further apart than this. */
+  /** For points at irregular times: labels follow the clock, and the line breaks where two points are further apart than this. */
   maxGapMs?: number;
   legend?: boolean;
   empty?: string;
@@ -185,7 +185,7 @@ export function TimeChart({ kind, starts, bucketMs, series, format, axisFormat =
               <rect className="no-data" x={gap.x} y={pad.top} width={gap.end - gap.x} height={plotH} />
               {gap.end - gap.x > 90 && (
                 <text className="axis" x={(gap.x + gap.end) / 2} y={pad.top + plotH / 2 + 4} textAnchor="middle">
-                  No snapshots
+                  Not collected yet
                 </text>
               )}
             </g>

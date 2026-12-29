@@ -6,7 +6,7 @@
  */
 import { parseArgs } from "node:util";
 import { CollectorClient } from "./client.ts";
-import { fetchDeposits, fetchFunding, fetchLiquidations, fetchMeta, fetchTradeHistory, fetchWithdrawals, type Meta } from "./fetch.ts";
+import { fetchDeposits, fetchFunding, fetchLiquidationTransactions, fetchLiquidations, fetchMeta, fetchTradeHistory, fetchWithdrawals, type Meta } from "./fetch.ts";
 import { cachePath, readJson } from "./store.ts";
 
 const { values } = parseArgs({ options: { concurrency: { type: "string", default: "6" }, "fetch-only": { type: "boolean", default: false }, "aggregate-only": { type: "boolean", default: false } } });
@@ -22,6 +22,8 @@ if (!values["aggregate-only"]) {
   const launch = Math.min(...meta.markets.map((market) => market.created_at_ms));
   await fetchFunding(client, meta.markets.map((market) => market.id), 3);
   const [liquidations, deposits, withdrawals] = await Promise.all([fetchLiquidations(client), fetchDeposits(client), fetchWithdrawals(client)]);
+  const transactions = await fetchLiquidationTransactions(client, liquidations, started, concurrency);
+  log(`${Object.values(transactions).filter(Boolean).length} liquidations with a settlement transaction`);
   log(`funding, ${liquidations.length} liquidations, ${deposits.length} deposits, ${withdrawals.length} withdrawals`);
   // Start at midnight UTC on launch day so the first daily bar is complete.
   await fetchTradeHistory(client, Math.floor(launch / 86_400_000) * 86_400_000, started, concurrency, log);

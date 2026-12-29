@@ -85,7 +85,7 @@ describe("published records", () => {
   it("drops the account from a liquidation and reports the closed size", () => {
     const raw = { liquidation_id: 312, market_id: "eth", account_id: "0xsecret", trigger: "Requested", outcome: "OnBook", mark_price: "1622.58", position_before: { direction: "Short", size: "0.053" }, position_after: { direction: "Short", size: "0.034" }, average_price: "1623.44", filled_value: "30.84536", created_at_ms: 5 } as RawLiquidation;
     const record = publicLiquidation(raw);
-    expect(record).toEqual({ id: 312, marketId: "eth", at: 5, direction: "Short", size: 0.019, outcome: "OnBook", trigger: "Requested", price: 1623.44, value: 30.84536 });
+    expect(record).toEqual({ id: 312, marketId: "eth", at: 5, direction: "Short", size: 0.019, outcome: "OnBook", trigger: "Requested", price: 1623.44, value: 30.84536, tx: null });
     expect(JSON.stringify(record)).not.toContain("secret");
   });
   it("only counts withdrawals that were paid out", () => {

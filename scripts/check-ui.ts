@@ -15,11 +15,11 @@ const SIZES = [
 const VIEWS = [
   { view: "overview", title: "Overview", text: ["Trading volume", "Open interest", "Net fees", "New listings", "Market map"] },
   { view: "markets", title: "Markets", text: ["OI limit used", "Max lev.", "NVDA"] },
-  { view: "analytics&market=NVDA", title: "Market detail", text: ["Trading sessions", "Trade flow", "Cumulative volume delta", "NVDA funding history", "NVDA order book depth", "Liquidations over time"] },
+  { view: "analytics&market=NVDA", title: "Market detail", text: ["Trading sessions", "Trade flow", "Cumulative volume delta", "NVDA funding history", "NVDA order book depth", "Liquidations over time", "Latest trades"] },
   { view: "listings", title: "New listings", text: ["Launch curves", "Volume since listing", "NVDA"] },
   { view: "liquidity", title: "Liquidity", text: ["Slippage by order size", "Order book, best 20", "All markets"] },
   { view: "funding", title: "Funding", text: ["Funding ranking", "Annualized", "Position cost"] },
-  { view: "liquidations", title: "Liquidations", text: ["Liquidations over time", "By market", "Events"] },
+  { view: "liquidations", title: "Liquidations", text: ["Liquidations over time", "By market", "Events", "Transaction"] },
   { view: "accounts", title: "Accounts", text: ["Daily active accounts", "Weekly trader retention"] },
   { view: "data", title: "Data", text: ["Metric definitions", "Known gaps", "Coverage checks"] },
 ] as const;
@@ -143,6 +143,12 @@ async function interact(page: Page, errors: string[]) {
   await page.goto(`${base}?view=analytics&market=ETH`);
   await ready(page);
   check("old analytics URL still works", (await page.locator(".ticker-strip select").evaluate((select: HTMLSelectElement) => select.selectedOptions[0].text)).startsWith("ETH"));
+  for (const [name, target] of [["trades", "analytics&market=ETH"], ["liquidations", "liquidations"]]) {
+    await page.goto(`${base}?view=${target}`);
+    await ready(page);
+    const links = await page.locator('tbody a[href^="https://realscan.xyz/tx/"]').count();
+    check(`${name} link to RealScan`, links > 0, `${links} links`);
+  }
   await page.goto(`${base}?view=screener`);
   await ready(page);
   check("old screener URL opens Markets", (await page.locator("h1").innerText()) === "Markets");

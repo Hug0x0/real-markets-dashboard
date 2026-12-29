@@ -1,6 +1,6 @@
 import { CollectorClient, pool } from "./client.ts";
 import { cachePath, hasSlice, readJson, writeJson, writeSlice } from "./store.ts";
-import { fetchTrades, packSlice, planSlices } from "./trades.ts";
+import { fetchTrades, packSlice, planSlices, type RawTrade } from "./trades.ts";
 
 export type RawMarket = {
   id: string;
@@ -25,7 +25,7 @@ export type RawLiquidation = {
   mark_price: string;
   position_before?: { direction?: string | null; size?: string } | null;
   position_after?: { direction?: string | null; size?: string } | null;
-  trades?: unknown[];
+  trades?: { trade_id: number | string }[] | null;
   average_price?: string | null;
   filled_value?: string | null;
   created_at_ms: number;
@@ -89,6 +89,25 @@ export async function fetchLiquidations(client: CollectorClient): Promise<RawLiq
   const unique = [...new Map(items.map((item) => [liquidationKey(item), item])).values()];
   writeJson(cachePath("liquidations.json"), unique);
   return unique;
+}
+/** Settlement transaction of each liquidation, by `liquidationKey`. */
+export type LiquidationTransactions = Record<string, string | null>;
+const SETTLEMENT_WAIT_MS = 3_600_000;
+/** A liquidation does not name its transaction, but its trades do, and they carry the same timestamp. Known answers are kept. */
+export async function fetchLiquidationTransactions(client: CollectorClient, liquidations: RawLiquidation[], now: number, concurrency: number): Promise<LiquidationTransactions> {
+  const known = readJson<LiquidationTransactions>(cachePath("liquidation-tx.json"), {});
+  const pending = liquidations.filter((item) => item.trades?.length && known[liquidationKey(item)] === undefined);
+  await pool(pending, concurrency, async (item) => {
+    const { items } = await client.all<RawTrade>("/api/v1/trades", { "f[market_ids]": item.market_id, "f[created_at_from_ms]": item.created_at_ms, "f[created_at_to_ms]": item.created_at_ms + 1 }); // The end is exclusive.
+    const ids = new Set(item.trades!.map((trade) => String(trade.trade_id)));
+    const closing = items.filter((trade) => ids.has(trade.id));
+    if (!closing.length) return; // Not an answer: asked again next time.
+    const tx = closing.find((trade) => trade.settlement_tx_hash)?.settlement_tx_hash ?? null;
+    // Old trades never had one. A recent trade may still be waiting, so it is asked again next time.
+    if (tx || now - item.created_at_ms > SETTLEMENT_WAIT_MS) known[liquidationKey(item)] = tx;
+  });
+  writeJson(cachePath("liquidation-tx.json"), known);
+  return known;
 }
 export const fetchDeposits = (client: CollectorClient) => fetchIncremental<RawDeposit>(client, "deposits.json", "/api/v1/deposits", (item) => item.id);
 /** Withdrawals change state after they are created, so the whole list is read again each time. */

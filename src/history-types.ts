@@ -1,5 +1,5 @@
 /** Files written by the collector to `public/data/` and read by the app. They hold counts and sums only: never an account ID. */
-export const HISTORY_VERSION = 1;
+export const HISTORY_VERSION = 2;
 
 export type Manifest = {
   version: number;
@@ -67,8 +67,19 @@ export type LiquidationRecord = {
   trigger: string;
   price: number | null;
   value: number | null;
+  /** On-chain settlement of its closing trade; null for older events and for those without a trade. */
+  tx: string | null;
 };
 
-export type OiFile = { snapshots: { at: number; markets: Record<string, number>; tvl: number | null }[] };
+/** Open interest in USD at the end of each hour, rebuilt from fills. */
+export type OiFile = {
+  fromMs: number;
+  /** End of the rebuilt series. Earlier than the end of coverage only if an hour of trades is missing. */
+  toMs: number;
+  /** `offset` counts hours from `fromMs`; element i is the value at the end of hour `offset + i`. */
+  markets: Record<string, { offset: number; values: number[] }>;
+  /** Past values from the API next to the rebuilt ones, over all markets. */
+  checks: { at: number; api: number; rebuilt: number }[];
+};
 export type FlowsFile = { days: number[]; deposits: number[]; withdrawals: number[]; tvl: number[] };
 export type MarketRecord = { id: string; symbol: string; createdAtMs: number };

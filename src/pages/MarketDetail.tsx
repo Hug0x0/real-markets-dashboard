@@ -3,6 +3,7 @@ import { DAY_MS, HOUR_MS, num } from "../analytics";
 import { assetClassLabel } from "../assetClass";
 import { Empty } from "../charts";
 import { Card } from "../components/Card";
+import { LatestTrades } from "../components/LatestTrades";
 import { AssetBadge, NewBadge } from "../components/Market";
 import { TimeChart, seriesTable, type ChartSeries } from "../components/TimeChart";
 import type { MarketInfo, Monitor } from "../context";
@@ -88,6 +89,7 @@ export function MarketDetail({ monitor, marketId, onMarket, now }: Props) {
         <Liquidations monitor={monitor} marketId={market.id} />
         <OpenInterestCard monitor={monitor} marketId={market.id} className="span-6" />
       </div>
+      <LatestTrades key={market.id} monitor={monitor} market={market} />
     </>
   );
 }

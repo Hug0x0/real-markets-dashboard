@@ -18,6 +18,7 @@ export type RawTrade = {
   buyer_fee_paid?: string | null;
   seller_fee_paid?: string | null;
   created_at_ms: number;
+  settlement_tx_hash?: string | null;
 };
 
 /** [id, market, takerBuy, type, buyer, seller, price, volume, buyerFee, sellerFee, createdAtMs]; indexes point into the slice's tables. */

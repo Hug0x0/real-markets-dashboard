@@ -6,8 +6,8 @@ import type { Dataset } from "./types";
  */
 const DB_NAME = "real-markets-dashboard";
 const STORE = "datasets";
-/** Version 2 stores fees with each trade; older entries lack them and are dropped. */
-const VERSION = 2;
+/** Version 3 stores fees and the settlement transaction with each trade; older entries lack them and are dropped. */
+const VERSION = 3;
 
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {

@@ -6,10 +6,9 @@ import { Card, Delta, Kpi } from "../components/Card";
 import { AssetBadge } from "../components/Market";
 import { TimeChart, seriesTable, type ChartSeries } from "../components/TimeChart";
 import type { MarketInfo, Monitor } from "../context";
-import { count, dateTime, pct, price, shortDate, usd, usdCompact } from "../format";
-import { RANGE_DAYS, liveBuckets, metricBy, metricTotal, periodChange, rangeBuckets, rangeNote, rangeStart, sum, tradeNetFee, type Bars } from "../history";
+import { count, pct, price, shortDate, usd, usdCompact } from "../format";
+import { RANGE_DAYS, liveBuckets, metricBy, metricTotal, oiError, oiPoints, periodChange, rangeBuckets, rangeNote, rangeStart, sum, tradeNetFee, type Bars, type Range } from "../history";
 import { daysLive, isNewListing } from "../listings";
-import { timeGaps } from "../timeTicks";
 import { NoHistory, classSeries, countAxis, isPartial, rangeText, runningTotal, usdAxis, useBuckets } from "./shared";
 
 export function Overview({ monitor }: { monitor: Monitor }) {
@@ -19,14 +18,14 @@ export function Overview({ monitor }: { monitor: Monitor }) {
   const volume = all && metricTotal(all, "volume");
   const fees = all && metricTotal(all, "fees");
   const fees24h = useMemo(() => data.trades.reduce((total, trade) => total + (trade.created_at_ms > data.fetchedAt - DAY_MS ? tradeNetFee(trade) : 0), 0), [data]);
-  const snapshots = oiSeries(monitor);
+  const openInterest = oiSeries(monitor, "All");
 
   return (
     <>
       <div className="kpi-strip">
         <Kpi label="Volume" info="Traded notional (price × size) of every fill since launch, counted once per trade." value={volume ? usdCompact(sum(volume)) : "—"} note={history ? `Since ${shortDate(history.manifest.coverage.fromMs)}` : "History unavailable"} spark={volume ? runningTotal(volume) : undefined} />
         <Kpi label="24h volume" info="Sum of the 24h turnover reported by the indexer for every market." value={usdCompact(totals.volume24h)} note={`${count(totals.trades24h)} trades`} spark={metricTotal(hourly, "volume")} />
-        <Kpi label="Open interest" info="Value of open positions reported by the indexer. The API has no history: the line starts at the first snapshot." value={usdCompact(totals.openInterest)} note={`${count(totals.markets)} markets, now`} spark={snapshots.values} />
+        <Kpi label="Open interest" info="Value of open positions reported by the indexer. The API has no history: the line is rebuilt from every trade." value={usdCompact(totals.openInterest)} note={`${count(totals.markets)} markets, now`} spark={openInterest.values as number[]} />
         <Kpi label="Net fees" info="Fees paid by traders minus rebates credited to makers, since launch." value={fees ? usdCompact(sum(fees)) : "—"} note={`${usd(fees24h)} in 24h`} spark={fees ? runningTotal(fees) : undefined} />
         <Kpi label="Active accounts" info="Distinct accounts that bought or sold in the last 24 hours. One person can hold several accounts." value={count(totals.activeAccounts24h)} note={history ? `24h · ${count(history.manifest.accounts)} ever traded` : "Last 24h"} spark={history?.daily.accounts.active} />
       </div>
@@ -93,32 +92,22 @@ function VolumeCard({ monitor }: { monitor: Monitor }) {
   );
 }
 
-/** Snapshots taken by the collector, then the live value. */
-export function oiSeries({ history, data, totals }: Monitor, marketId?: string) {
-  const points = (history?.oi.snapshots ?? []).map((snapshot) => ({ at: snapshot.at, value: marketId ? (snapshot.markets[marketId] ?? null) : sum(Object.values(snapshot.markets)) }));
+/** Rebuilt history, then the live value. */
+export function oiSeries({ history, data, totals }: Monitor, range: Range, marketId?: string) {
+  const past = history ? oiPoints(history.oi, range, data.fetchedAt, marketId) : { starts: [], values: [], stepMs: HOUR_MS };
   const ticker = data.tickers.find((item) => item.market_id === marketId);
-  points.push({ at: data.fetchedAt, value: marketId ? Number(ticker?.open_interest_value ?? 0) : totals.openInterest });
-  return { starts: points.map((point) => point.at), values: points.map((point) => point.value) };
+  const now = marketId ? Number(ticker?.open_interest_value ?? 0) : totals.openInterest;
+  return { starts: [...past.starts, data.fetchedAt], values: [...past.values, now], stepMs: past.stepMs };
 }
 
-/** Snapshots come every hour when the collector runs on schedule. Further apart than this, some are missing. */
-const OI_GAP_MS = 3 * HOUR_MS;
-
 export function OpenInterestCard({ monitor, marketId, className = "" }: { monitor: Monitor; marketId?: string; className?: string }) {
-  const { starts, values } = oiSeries(monitor, marketId);
-  const from = monitor.data.fetchedAt - RANGE_DAYS[monitor.range] * DAY_MS;
-  const keep = starts.map((_, index) => index).filter((index) => starts[index] >= from);
-  const shown = { starts: keep.map((index) => starts[index]), values: keep.map((index) => values[index]) };
-  // The last point is the live value, not a snapshot.
-  const taken = starts.length - 1;
-  const gaps = timeGaps(shown.starts, OI_GAP_MS);
-  const series: ChartSeries[] = [{ key: "oi", label: "Open interest", color: "var(--series)", values: shown.values }];
+  const { starts, values, stepMs } = oiSeries(monitor, monitor.range, marketId);
+  const series: ChartSeries[] = [{ key: "oi", label: "Open interest", color: "var(--series)", values }];
+  const error = monitor.history && oiError(monitor.history.oi);
   return (
-    <Card className={className} title="Open interest" info="The API reports the current value only. This history is built from regular snapshots, so it starts at the first one." value={usdCompact(values.at(-1) ?? 0)} note="now" table={seriesTable(shown.starts, 1, series)}>
-      <TimeChart kind="line" height={124} starts={shown.starts} bucketMs={1} series={series} format={usd} axisFormat={usdAxis} zero={false} maxGapMs={OI_GAP_MS} label="Open interest snapshots" />
-      <p className="subtle foot-note">{taken ? `Starts ${dateTime(starts[0])}, the first snapshot. ${taken} so far.` : "No snapshot yet."}
-        {gaps.length === 1 && ` None between ${dateTime(gaps[0].from)} and ${dateTime(gaps[0].to)}.`}
-        {gaps.length > 1 && ` ${gaps.length} periods have none.`}</p>
+    <Card className={className} title="Open interest" info="Value of open positions, counted on one side. The API reports the current value only, so the history is rebuilt by replaying every trade since launch, at the last traded price." value={usdCompact(values.at(-1) ?? 0)} note="now" table={seriesTable(starts, 1, series)}>
+      <TimeChart kind="line" height={124} starts={starts} bucketMs={1} series={series} format={usd} axisFormat={usdAxis} zero={false} maxGapMs={stepMs + 3 * HOUR_MS} label="Open interest over time" />
+      {starts.length > 1 && <p className="subtle foot-note">Rebuilt from every trade.{error !== null && !marketId && ` Within ${(error * 100).toFixed(1)}% of the API's own figures at ${monitor.history!.oi.checks.length} checks.`}</p>}
     </Card>
   );
 }

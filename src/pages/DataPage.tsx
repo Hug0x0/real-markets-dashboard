@@ -3,12 +3,13 @@ import { assetClassLabel } from "../assetClass";
 import { Kpi } from "../components/Card";
 import type { Monitor } from "../context";
 import { count, dateTime, usd } from "../format";
+import { oiError } from "../history";
 import { rangeText } from "./shared";
 
 const METRICS: [name: string, definition: string, source: string][] = [
   ["Volume", "Sum of price × size over every fill, counted once per trade. Liquidation fills are included.", "/trades, collected; live fills after the last collection"],
   ["24h volume", "Sum of each market's 24h turnover.", "/markets/tickers turnover_24h"],
-  ["Open interest", "Sum of the open interest value reported per market. The API does not say whether it counts one side or both.", "/markets/tickers open_interest_value"],
+  ["Open interest", "Value of open positions, counted on one side. Now: the value the API reports. History: positions rebuilt fill by fill, at the last traded price.", "/markets/tickers open_interest_value; /trades, collected"],
   ["OI limit used", "Open interest divided by the market's limit, both in base units.", "/markets/tickers open_interest and /markets protections.open_interest_limit"],
   ["Net fees", "Minus the signed sum of buyer_fee_paid and seller_fee_paid. Despite the names, the API reports balance changes: takers appear as negative numbers and maker rebates as positive ones, which matches REAL's fee schedule (maker rates from 0 to −0.5 bps).", "/trades"],
   ["Active accounts", "Distinct buyer and seller account IDs in the period. An account is not a person.", "/trades"],
@@ -35,7 +36,8 @@ export function DataPage({ monitor }: { monitor: Monitor }) {
   const checks = manifest ? Object.entries(manifest.idCheck) : [];
   const missingFills = checks.reduce((total, [, item]) => total + (item.lastId - item.trades), 0);
   const flowGap = manifest && manifest.flows.currentTvl !== null ? manifest.flows.deposits - manifest.flows.withdrawals - manifest.flows.currentTvl : null;
-  const oiStart = history?.oi.snapshots[0]?.at;
+  const oi = history?.oi;
+  const oiDifference = oi ? oiError(oi) : null;
 
   return (
     <>
@@ -58,6 +60,7 @@ export function DataPage({ monitor }: { monitor: Monitor }) {
               Trade IDs count up from 1 on each market. {missingFills === 0 ? `Every ID up to the last one is stored, on all ${checks.length} markets.` : `${count(missingFills)} IDs are missing out of ${count(manifest.trades + missingFills)}.`}
             </li>
             <li>{flowGap === null ? "The API reported no vault balance to compare with deposits." : `Deposits minus withdrawals differ from the vault balance reported by the API by ${usd(Math.abs(flowGap))}.`}</li>
+            {oiDifference !== null && <li>Open interest rebuilt from trades stays within {(oiDifference * 100).toFixed(2)}% of the value the API reported, at {oi!.checks.length} moments compared.</li>}
             <li>{timeline?.gapFromMs ? `The live window does not reach back to the last collection (${dateTime(timeline.gapFromMs)}). The next collection closes the gap.` : "The live window joins the collected history without a gap."}</li>
           </ul>
         ) : (
@@ -69,7 +72,8 @@ export function DataPage({ monitor }: { monitor: Monitor }) {
           <h2>Known gaps</h2>
         </header>
         <ul className="gap-list">
-          <li>Open interest has no history in the API. {oiStart ? `Ours starts ${dateTime(oiStart)}, at the first snapshot, and gains a point at each collection.` : "It starts at the first collection."}</li>
+          <li>Open interest has no history in the API. Ours is rebuilt from trades, so it stops at the last collection; only the current value comes from the API.</li>
+          <li>The API gives no settlement transaction for the oldest trades, so older liquidations have no RealScan link.</li>
           <li>Settled funding rates start {manifest?.fundingFromMs ? dateTime(manifest.fundingFromMs) : "later than launch"} in the API, also for markets that are older.</li>
           <li>REAL publishes no list of upcoming markets that we know of, so none is shown.</li>
           <li>The API has no candles. Prices come from fills, so an hour or a day without a trade has no price.</li>

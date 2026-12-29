@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DAY_MS, HOUR_MS } from "./analytics";
-import { buildTimeline, groupDays, liveBuckets, metricBy, metricTotal, periodChange, rangeBuckets, rangeNote, tradeNetFee, type History } from "./history";
+import { buildTimeline, groupDays, liveBuckets, metricBy, metricTotal, oiError, oiPoints, periodChange, rangeBuckets, rangeNote, tradeNetFee, type History } from "./history";
 import type { Dataset, Trade } from "./types";
 
 const START = Date.UTC(2026, 9, 5);
@@ -10,7 +10,7 @@ function history(volumes: number[], toMs = START + volumes.length * DAY_MS): His
   return {
     manifest: { version: 1, generatedAtMs: toMs, coverage: { fromMs: START, toMs, missingHours: [] }, trades: 0, accounts: 0, idCheck: {}, fundingFromMs: null, liquidations: 0, flows: { deposits: 0, withdrawals: 0, currentTvl: null, maxTvl: null } },
     daily: { days: volumes.map((_, index) => START + index * DAY_MS), accounts: { active: [], fresh: [], rolling7: [] }, weekly: { weeks: [], active: [], fresh: [], retained: [] }, markets: { btc: bars }, launch: {}, marketAccounts: {} },
-    oi: { snapshots: [] },
+    oi: { fromMs: START, toMs, markets: {}, checks: [] },
     flows: { days: [], deposits: [], withdrawals: [], tvl: [] },
     liquidations: [],
     markets: [],
@@ -82,5 +82,21 @@ describe("liveBuckets", () => {
   });
   it("counts a taker fee as revenue and a rebate as a cost", () => {
     expect(tradeNetFee(fill(0))).toBeCloseTo(0.3);
+  });
+});
+
+describe("oiPoints", () => {
+  const oi = { fromMs: START, toMs: START + 50 * HOUR_MS, markets: { btc: { offset: 0, values: Array.from({ length: 50 }, (_, hour) => hour) }, eth: { offset: 30, values: Array.from({ length: 20 }, () => 100) } }, checks: [{ at: 1, api: 100, rebuilt: 99 }, { at: 2, api: 100, rebuilt: 102 }] };
+  it("gives hours for short ranges and UTC midnights plus the last hour for long ones", () => {
+    expect(oiPoints(oi, "24H", oi.toMs).starts).toHaveLength(25);
+    expect(oiPoints(oi, "All", oi.toMs)).toEqual({ starts: [START + DAY_MS, START + 2 * DAY_MS, oi.toMs], values: [23, 147, 149], stepMs: DAY_MS });
+  });
+  it("starts one market at its own first hour, and is empty for an unknown one", () => {
+    expect(oiPoints(oi, "7D", oi.toMs, "eth").starts[0]).toBe(START + 31 * HOUR_MS);
+    expect(oiPoints(oi, "All", oi.toMs, "new").starts).toEqual([]);
+  });
+  it("reports the largest difference with the API", () => {
+    expect(oiError(oi)).toBeCloseTo(0.02);
+    expect(oiError({ ...oi, checks: [] })).toBeNull();
   });
 });

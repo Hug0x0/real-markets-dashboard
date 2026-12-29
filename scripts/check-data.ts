@@ -13,6 +13,8 @@ const DIR = process.env.REAL_DATA_DIR || "public/data";
 const LAUNCH = Date.parse("2026-09-28T00:00:00Z");
 const SAMPLE = 4;
 const TOLERANCE = 0.001;
+/** Rebuilt open interest uses the last traded price, the API its mark price. */
+const OI_TOLERANCE = 0.02;
 /** A collection older than this no longer joins the app's 24h live window. */
 const MAX_AGE_MS = DAY_MS;
 
@@ -50,7 +52,12 @@ check("hourly and daily volumes agree", mismatched.length === 0, `${Object.keys(
 const flows = read<FlowsFile>("flows.json");
 const { currentTvl } = manifest.flows;
 check("deposits minus withdrawals match the vault", currentTvl !== null && near(flows.tvl.at(-1) ?? NaN, currentTvl, TOLERANCE), `${flows.tvl.at(-1)} and ${currentTvl}`);
-check("liquidations and OI snapshots are present", read<LiquidationRecord[]>("liquidations.json").length === manifest.liquidations && read<OiFile>("oi.json").snapshots.length > 0, `${manifest.liquidations} liquidations`);
+check("liquidations are present", read<LiquidationRecord[]>("liquidations.json").length === manifest.liquidations, `${manifest.liquidations} liquidations`);
+
+const oi = read<OiFile>("oi.json");
+check("open interest covers the whole history", oi.fromMs === coverage.fromMs && oi.toMs === coverage.toMs && Object.values(oi.markets).every((market) => market.offset + market.values.length === (oi.toMs - oi.fromMs) / HOUR_MS), `to ${new Date(oi.toMs).toISOString()}`);
+const oiError = Math.max(...oi.checks.map((item) => Math.abs(item.rebuilt / item.api - 1)));
+check("rebuilt open interest matches the API", oi.checks.length > 0 && oiError <= OI_TOLERANCE, `${oi.checks.length} past values compared, at most ${(oiError * 100).toFixed(2)}% apart`);
 
 // Privacy: the only 32-byte hex values allowed in the files are market IDs.
 const files = (dir: string): string[] => readdirSync(dir).flatMap((name) => (statSync(join(dir, name)).isDirectory() ? files(join(dir, name)) : [join(dir, name)]));

@@ -19,7 +19,7 @@ export const coversWindow = ({ coverage, fetchedAt }: Dataset) => coverage.fromM
 
 /** Keeps only the fields the dashboard reads; raw indexer trades are ~740 bytes each. */
 export function compactTrade(trade: Trade): Trade {
-  return { id: trade.id, market_id: trade.market_id, side: trade.side, buyer_account_id: trade.buyer_account_id, seller_account_id: trade.seller_account_id, price: trade.price, volume: trade.volume, created_at_ms: trade.created_at_ms, ...(trade.buyer_fee_paid !== undefined && { buyer_fee_paid: trade.buyer_fee_paid }), ...(trade.seller_fee_paid !== undefined && { seller_fee_paid: trade.seller_fee_paid }) };
+  return { id: trade.id, market_id: trade.market_id, side: trade.side, buyer_account_id: trade.buyer_account_id, seller_account_id: trade.seller_account_id, price: trade.price, volume: trade.volume, created_at_ms: trade.created_at_ms, ...(trade.buyer_fee_paid !== undefined && { buyer_fee_paid: trade.buyer_fee_paid }), ...(trade.seller_fee_paid !== undefined && { seller_fee_paid: trade.seller_fee_paid }), ...(trade.settlement_tx_hash && { settlement_tx_hash: trade.settlement_tx_hash }) };
 }
 
 /** Trade IDs count up per market, so two markets can share an ID: the key needs both parts. */

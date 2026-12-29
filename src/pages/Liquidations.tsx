@@ -3,10 +3,11 @@ import { DAY_MS } from "../analytics";
 import { Empty } from "../charts";
 import { Card, Kpi } from "../components/Card";
 import { TimeChart, seriesTable, type ChartSeries } from "../components/TimeChart";
+import { TxLink } from "../components/TxLink";
 import type { Monitor } from "../context";
 import { count, dateTime, price, usd } from "../format";
 import { RANGE_DAYS, dayStart, groupDays, sum } from "../history";
-import { filterEvents, outcomeLabel, toEvent, type LiquidationEvent } from "../liquidations";
+import { filterEvents, outcomeLabel, toEvent, transactionFinder, type LiquidationEvent } from "../liquidations";
 import { countAxis, rangeText, usdAxis } from "./shared";
 
 export type LiquidationFeed = { events: LiquidationEvent[]; source: "live" | "collected" | "loading" | "none" };
@@ -46,6 +47,7 @@ export function Liquidations({ monitor, marketId }: { monitor: Monitor; marketId
   const [minValue, setMinValue] = useState(0);
   const [limit, setLimit] = useState(PAGE);
   const symbols = useMemo(() => new Map(monitor.markets.map((item) => [item.id, item.base])), [monitor.markets]);
+  const transactionOf = useMemo(() => transactionFinder(history?.liquidations ?? [], data.trades), [history, data.trades]);
   const now = data.fetchedAt;
   const scoped = marketId ? feed.events.filter((event) => event.marketId === marketId) : feed.events;
   // One day would be a single bar: 24H keeps the seven-day chart and counts the last 24 hours.
@@ -170,6 +172,7 @@ export function Liquidations({ monitor, marketId }: { monitor: Monitor; marketId
                   <th>Value</th>
                   <th className="left">Outcome</th>
                   <th className="left">Account</th>
+                  <th>Transaction</th>
                 </tr>
               </thead>
               <tbody>
@@ -190,6 +193,9 @@ export function Liquidations({ monitor, marketId }: { monitor: Monitor; marketId
                       ) : (
                         "—"
                       )}
+                    </td>
+                    <td>
+                      <TxLink digest={transactionOf(event)} />
                     </td>
                   </tr>
                 ))}

@@ -147,6 +147,25 @@ export function rangeBuckets(timeline: Timeline, range: Range, interval: Interva
   return { starts, bucketMs, markets, cutFirst: starts.length > 0 && starts[0] < days[0] };
 }
 
+/** Open interest over the range: at the end of each hour up to 7 days, at each UTC midnight beyond, and at the end of the collected data. */
+export function oiPoints(oi: OiFile, range: Range, now: number, marketId?: string): { starts: number[]; values: (number | null)[]; stepMs: number } {
+  const stepMs = RANGE_DAYS[range] <= 7 ? HOUR_MS : DAY_MS;
+  const from = now - RANGE_DAYS[range] * DAY_MS;
+  const series = marketId ? [oi.markets[marketId]].filter(Boolean) : Object.values(oi.markets);
+  const starts: number[] = [];
+  const values: (number | null)[] = [];
+  const hours = Math.round((oi.toMs - oi.fromMs) / HOUR_MS);
+  for (let hour = series.length ? Math.min(...series.map((item) => item.offset)) : hours; hour < hours; hour += 1) {
+    const at = oi.fromMs + (hour + 1) * HOUR_MS;
+    if (at < from || (at % stepMs !== 0 && at !== oi.toMs)) continue;
+    starts.push(at);
+    values.push(sum(series.map((item) => item.values[hour - item.offset] ?? null)));
+  }
+  return { starts, values, stepMs };
+}
+/** Largest relative difference between the rebuilt open interest and what the API reported; null without a comparison. */
+export const oiError = (oi: OiFile) => (oi.checks.length ? Math.max(...oi.checks.map((check) => Math.abs(check.rebuilt / check.api - 1))) : null);
+
 /** Sums one metric over markets, per bucket. */
 export function metricTotal(buckets: Buckets, metric: Metric, include: (marketId: string) => boolean = () => true): number[] {
   const totals = buckets.starts.map(() => 0);

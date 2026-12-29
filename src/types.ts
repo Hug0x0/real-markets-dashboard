@@ -54,6 +54,8 @@ export type Trade = {
   buyer_fee_paid?: string;
   seller_fee_paid?: string;
   created_at_ms: number;
+  /** Transaction that settled the fill on chain. Null until settled, and on old fills. */
+  settlement_tx_hash?: string | null;
 };
 
 export type FundingPayment = {

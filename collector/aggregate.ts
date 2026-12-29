@@ -188,7 +188,7 @@ function ensure<K, V>(map: Map<K, V>, key: K, create: () => V): V {
 const nested = <K, L, V>(map: Map<K, Map<L, V>>, key: K, inner: L, create: () => V) => ensure(ensure(map, key, () => new Map<L, V>()), inner, create);
 
 /** Drops the account and keeps what the Liquidations page shows. */
-export function publicLiquidation(item: RawLiquidation): LiquidationRecord {
+export function publicLiquidation(item: RawLiquidation, tx: string | null = null): LiquidationRecord {
   const before = Number(item.position_before?.size ?? 0);
   const after = Number(item.position_after?.size ?? 0);
   return {
@@ -201,6 +201,7 @@ export function publicLiquidation(item: RawLiquidation): LiquidationRecord {
     trigger: item.trigger,
     price: item.average_price == null ? null : Number(item.average_price),
     value: item.filled_value == null ? null : Number(item.filled_value),
+    tx,
   };
 }
 
