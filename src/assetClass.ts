@@ -2,7 +2,7 @@ import { baseSymbol } from "./analytics";
 import type { Market } from "./types";
 
 /**
- * The API is the first source: `extra.assetClass` on the market. Only NVDA had it when this was written ("rwa").
+ * The API is the first source: `extra.assetClass` on the market. The RWA markets have it (NVDA, ANT), the others do not.
  * This map covers markets the API leaves unlabelled. Anything else is "Other" until the API or this map says more.
  */
 const KNOWN: Record<string, string> = {
