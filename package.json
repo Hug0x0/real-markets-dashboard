@@ -6,9 +6,13 @@
   "license": "MIT",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
+    "build": "tsc && tsc -p tsconfig.node.json && vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "collect": "node collector/cli.ts",
+    "check:data": "node scripts/check-data.ts",
+    "check:ui": "node scripts/check-ui.ts",
+    "verify": "node scripts/verify.ts"
   },
   "engines": {
     "node": "24.x"
@@ -18,9 +22,11 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@types/node": "^24.19.5",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "playwright-core": "^1.66.1",
     "typescript": "^7.0.2",
     "vite": "^8.3.8",
     "vitest": "^5.1.0"

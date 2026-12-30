@@ -1,11 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { DAY_MS, HOUR_MS, activeTraders, longShortAccounts, tradeFlow, type FlowPoint, type MarketRow } from "./analytics";
-import type { RealIndexer } from "./api";
-import { Empty, Panel, Tooltip, niceTicks, useWidth, type TipState } from "./charts";
-import { clock, countdown, dateTime, hourLabel, pct, price, trendClass, usd, usdCompact } from "./format";
-import { demoFunding } from "./mock";
-import { AssetBadge } from "./Screener";
-import type { Dataset, FundingPayment } from "./types";
+import { DAY_MS, HOUR_MS, activeTraders, longShortAccounts, tradeFlow, type FlowPoint, type MarketRow } from "../analytics";
+import type { RealIndexer } from "../api";
+import { Empty, Panel, Tooltip, niceTicks, useWidth, type TipState } from "../charts";
+import { clock, dateTime, hourLabel, trendClass, usd, usdCompact } from "../format";
+import type { Dataset, FundingPayment } from "../types";
 
 const INTERVALS = [
   { key: "1m", ms: 60_000 },
@@ -22,14 +20,13 @@ const RANGES = [
 const MAX_BUCKETS = 400;
 const MIN_BUCKETS = 4;
 
-type Props = { data: Dataset; rows: MarketRow[]; marketId: string; onMarket: (id: string) => void; api: RealIndexer; now: number };
+type Props = { data: Dataset; row: MarketRow; api: RealIndexer };
 
-export function Analytics({ data, rows, marketId, onMarket, api, now }: Props) {
-  const wanted = marketId.toLowerCase();
-  const row = rows.find((item) => item.id.toLowerCase() === wanted || item.base.toLowerCase() === wanted) ?? [...rows].sort((a, b) => b.turnover24h - a.turnover24h)[0];
+/** Trader metrics, taker flow and CVD over the last 24h, from live fills. */
+export function TradeFlow({ data, row, api }: Props) {
   const [interval, setBarInterval] = useState<(typeof INTERVALS)[number]["key"]>("15m");
   const [range, setRange] = useState<(typeof RANGES)[number]["key"]>("24h");
-  const [funding, setFunding] = useState<{ marketId: string; payments: FundingPayment[]; failed: boolean } | null>(null);
+  const [positions, setPositions] = useState<{ marketId: string; payments: FundingPayment[]; failed: boolean } | null>(null);
 
   const rangeMs = RANGES.find((item) => item.key === range)!.ms;
   const intervalMs = INTERVALS.find((item) => item.key === interval)!.ms;
@@ -38,67 +35,32 @@ export function Analytics({ data, rows, marketId, onMarket, api, now }: Props) {
   const end = data.coverage.toMs;
   const start = Math.max(end - rangeMs, data.coverage.fromMs);
 
-  const marketTrades = useMemo(() => data.trades.filter((trade) => trade.market_id === row?.id), [data.trades, row?.id]);
+  const marketTrades = useMemo(() => data.trades.filter((trade) => trade.market_id === row.id), [data.trades, row.id]);
   const flow = useMemo(() => tradeFlow(marketTrades, start, end, effectiveInterval), [marketTrades, start, end, effectiveInterval]);
   const traders1h = useMemo(() => activeTraders(marketTrades, data.fetchedAt - HOUR_MS), [marketTrades, data.fetchedAt]);
   const traders24h = useMemo(() => activeTraders(marketTrades, data.fetchedAt - DAY_MS), [marketTrades, data.fetchedAt]);
 
   useEffect(() => {
-    if (!row) return;
-    if (data.source === "demo") {
-      setFunding({ marketId: row.id, payments: demoFunding(row.id), failed: false });
-      return;
-    }
     const controller = new AbortController();
-    setFunding(null);
+    setPositions((previous) => (previous?.marketId === row.id ? previous : null));
     api
-      .fundingPayments(row.id, controller.signal)
-      .then((payments) => setFunding({ marketId: row.id, payments, failed: false }))
-      .catch((error) => !controller.signal.aborted && (console.warn(error), setFunding({ marketId: row.id, payments: [], failed: true })));
+      .livePositions(row.id, controller.signal)
+      .then((items) => setPositions({ marketId: row.id, payments: items.map(({ account_id, market_id, direction, size, updated_at_ms }) => ({ id: account_id, market_id, account_id, payment: "0", position_side: direction ?? "", position_size: size, updated_at_ms: updated_at_ms ?? 0 })), failed: false }))
+      .catch((error) => !controller.signal.aborted && (console.warn(error), setPositions({ marketId: row.id, payments: [], failed: true })));
     return () => controller.abort();
-  }, [row?.id, data.source, api]);
+  }, [row.id, data.fetchedAt, api]);
 
-  if (!row) return <Empty>No markets returned by the indexer.</Empty>;
-  const ls = funding?.marketId === row.id ? longShortAccounts(funding.payments) : null;
+  const ls = positions?.marketId === row.id ? longShortAccounts(positions.payments) : null;
   const buys = flow.reduce((sum, point) => sum + point.buys, 0);
   const sells = flow.reduce((sum, point) => sum + point.sells, 0);
   const cvdNow = flow.at(-1)?.cvd ?? 0;
 
   return (
     <>
-      <section className="ticker-strip">
-        <div className="ticker-id">
-          <AssetBadge row={row} />
-          <div>
-            <label className="market-select">
-              <span className="sr-only">Market</span>
-              <select value={row.id} onChange={(event) => onMarket(rows.find((item) => item.id === event.target.value)?.base ?? event.target.value)}>
-                {[...rows].sort((a, b) => b.turnover24h - a.turnover24h).map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.base} · Perp
-                  </option>
-                ))}
-              </select>
-            </label>
-            <strong className={trendClass(row.change24h)}>
-              {price(row.lastPrice)} <small>{pct(row.change24h)}</small>
-            </strong>
-          </div>
-        </div>
-        <Stat label="Last" value={price(row.lastPrice)} />
-        <Stat label="Mark" value={price(row.price)} />
-        <Stat label="Index" value={price(row.indexPrice)} />
-        <Stat label="24h High" value={price(row.high24h)} />
-        <Stat label="24h Low" value={price(row.low24h)} />
-        <Stat label="Funding / Countdown" value={<><span className={trendClass(row.fundingRate)}>{pct(row.fundingRate, 4)}</span> / {countdown(row.fundingTimeMs, now)}</>} />
-        <Stat label="24h Volume (USD)" value={usd(row.turnover24h)} />
-        <Stat label="Open Interest (USD)" value={usd(row.openInterest)} />
-      </section>
-
       <section className="panel">
         <header className="panel-head">
           <h2>
-            Trader Metrics <span className="subtle">Updated {clock(data.fetchedAt)}</span>
+            Trader metrics, last 24h <span className="subtle">Updated {clock(data.fetchedAt)}</span>
           </h2>
           <div className="controls">
             <div className="segmented" role="group" aria-label="Bar interval">
@@ -137,15 +99,15 @@ export function Analytics({ data, rows, marketId, onMarket, api, now }: Props) {
           </div>
           <div className="kpi">
             <span>Long / Short account ratio</span>
-            <strong>{funding === null ? "…" : ls?.ratio != null ? ls.ratio.toFixed(2) : "—"}</strong>
-            <small>{funding?.failed ? "Funding payments unavailable" : ls ? `${ls.longs} long · ${ls.shorts} short · from funding payments` : "Loading funding payments…"}</small>
+            <strong>{positions === null ? "…" : ls?.ratio != null ? ls.ratio.toFixed(2) : "—"}</strong>
+            <small>{positions?.failed ? "Positions unavailable" : ls ? `${ls.longs} long · ${ls.shorts} short · open positions` : "Loading positions…"}</small>
           </div>
         </div>
       </section>
 
       <div className="split">
         <Panel
-          title="Trade Flow"
+          title="Trade flow"
           aside={
             <div className="readout">
               <span>
@@ -161,7 +123,7 @@ export function Analytics({ data, rows, marketId, onMarket, api, now }: Props) {
           <FlowBars points={flow} />
         </Panel>
         <Panel
-          title="Cumulative Volume Delta"
+          title="Cumulative volume delta"
           aside={
             <div className="readout">
               <span>
@@ -178,17 +140,8 @@ export function Analytics({ data, rows, marketId, onMarket, api, now }: Props) {
   );
 }
 
-function Stat({ label, value }: { label: string; value: React.ReactNode }) {
-  return (
-    <div className="stat">
-      <span>{label}</span>
-      <b>{value}</b>
-    </div>
-  );
-}
-
 const PAD = { top: 10, right: 10, bottom: 26, left: 56 };
-const HEIGHT = 300;
+const HEIGHT = 250;
 
 /** Evenly spaced time labels that never collide (~80px apart), skipping the very edges. */
 function timeTicks(points: FlowPoint[], plotW: number) {
@@ -232,7 +185,7 @@ function FlowBars({ points }: { points: FlowPoint[] }) {
           );
         })}
         {timeTicks(points, plotW).map(({ point, index }) => (
-          <text key={point.start} className="axis" x={PAD.left + slot * index + slot / 2} y={HEIGHT - 6} textAnchor="middle">
+          <text key={point.start} className="axis" x={Math.min(width - 18, PAD.left + slot * index + slot / 2)} y={HEIGHT - 6} textAnchor="middle">
             {hourLabel(point.start)}
           </text>
         ))}
@@ -290,7 +243,7 @@ function CvdLine({ points }: { points: FlowPoint[] }) {
         <path d={area} fill={tone} opacity={0.14} />
         <path d={line} fill="none" stroke={tone} strokeWidth={2} strokeLinejoin="round" />
         {timeTicks(points, plotW).map(({ point, index }) => (
-          <text key={point.start} className="axis" x={x(index)} y={HEIGHT - 6} textAnchor="middle">
+          <text key={point.start} className="axis" x={Math.min(width - 18, x(index))} y={HEIGHT - 6} textAnchor="middle">
             {hourLabel(point.start)}
           </text>
         ))}

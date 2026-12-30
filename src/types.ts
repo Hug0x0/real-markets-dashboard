@@ -8,7 +8,17 @@ export type Market = {
   price: string;
   created_at_ms: number;
   updated_at_ms: number;
+  /** Free-form on-chain metadata; `assetClass` is set on some markets only. */
+  extra?: { assetClass?: string; [key: string]: unknown } | null;
+  risk_engine?: { max_leverage?: string | null } | null;
+  /** `open_interest_limit` is in base units, like the ticker's `open_interest`. */
+  protections?: { open_interest_limit?: string | null; max_position_notional?: string | null } | null;
+  funding?: { settlement_frequency_ms?: string | number | null } | null;
+  trading_sessions?: TradingSession[] | null;
 };
+
+export type SessionRule = { priority: number; hours: string; timezone: string; valid_from_ms?: number | null; valid_until_ms?: number | null };
+export type TradingSession = { name: string; schedule: SessionRule[]; settings?: unknown };
 
 export type MarketTicker = {
   market_id: string;
@@ -44,6 +54,8 @@ export type Trade = {
   buyer_fee_paid?: string;
   seller_fee_paid?: string;
   created_at_ms: number;
+  /** Transaction that settled the fill on chain. Null until settled, and on old fills. */
+  settlement_tx_hash?: string | null;
 };
 
 export type FundingPayment = {
@@ -57,11 +69,13 @@ export type FundingPayment = {
   updated_at_ms: number;
 };
 
+/** An account's position on one market. `direction` is null when nothing is open. */
+export type LivePosition = { account_id: string; market_id: string; direction: string | null; size: string; updated_at_ms: number | null };
+
 export type Page<T> = { data: T[]; next_cursor: string | null };
 
 /** Everything the dashboard renders, fetched once and refreshed on demand. */
 export type Dataset = {
-  source: "live" | "demo";
   fetchedAt: number;
   markets: Market[];
   tickers: MarketTicker[];
@@ -69,3 +83,7 @@ export type Dataset = {
   /** Trade window actually covered, and whether the page cap cut the requested 24h short. */
   coverage: { fromMs: number; toMs: number; truncated: boolean };
 };
+
+export type PriceLevel = { price_level: string; volume: string };
+export type MarketDepth = { market_id: string; buys: PriceLevel[]; sells: PriceLevel[]; updated_at_ms: number };
+export type FundingRate = { market_id: string; funding_rate: string; settled_at_ms: number };

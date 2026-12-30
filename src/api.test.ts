@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { HOUR_MS } from "./analytics";
-import { RealIndexer, contiguousFrom, loadDataset, sliceRange } from "./api";
+import { RealIndexer, contiguousFrom, coversWindow, loadDataset, sliceRange } from "./api";
 import type { Trade } from "./types";
 
 const NOW = 1_800_000_000_000;
@@ -61,6 +61,14 @@ describe("loadDataset", () => {
     expect(partials.length).toBeGreaterThan(0);
   });
 
+  it("needs a single trade request when the whole window fits in one page", async () => {
+    const { api, calls } = fakeIndexer(1000 * 2);
+    const data = await loadDataset(api, NOW, null);
+    expect(calls.filter((url) => url.pathname.endsWith("/trades"))).toHaveLength(1);
+    expect(data.trades).toHaveLength(24 * 60 + 1);
+    expect(data.coverage).toEqual({ fromMs: NOW - 24 * HOUR_MS, toMs: NOW, truncated: false });
+  });
+
   it("only fetches the gap since the previous load on refresh", async () => {
     const { api, calls } = fakeIndexer();
     const first = await loadDataset(api, NOW - 10 * 60_000, null);
@@ -77,5 +85,58 @@ describe("loadDataset", () => {
     const { api } = fakeIndexer();
     const data = await loadDataset(api, NOW, null);
     expect(Object.keys(data.trades[0]).sort()).toEqual(["buyer_account_id", "created_at_ms", "id", "market_id", "price", "seller_account_id", "side", "volume"]);
+  });
+});
+
+describe("market-scoped trade IDs", () => {
+  it("keeps two fills that share an ID on different markets, with their fees", async () => {
+    const trade = (market_id: string) => ({ id: "7", market_id, side: "Buy", buyer_account_id: "a", seller_account_id: "b", price: "1", volume: "1", buyer_fee_paid: "-0.1", seller_fee_paid: "0.02", created_at_ms: NOW - 1000 });
+    const fetchFn = (async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      if (!url.pathname.endsWith("/trades")) return Response.json({ data: [] });
+      const inWindow = NOW - 1000 >= Number(url.searchParams.get("f[created_at_from_ms]"));
+      return Response.json({ data: inWindow ? [trade("btc"), trade("eth")] : [] });
+    }) as typeof fetch;
+    const data = await loadDataset(new RealIndexer("https://example.test", fetchFn), NOW, null);
+    expect(data.trades).toHaveLength(2);
+    expect(data.trades[0]).toMatchObject({ buyer_fee_paid: "-0.1", seller_fee_paid: "0.02" });
+  });
+
+  it("reads the market list again on refresh, so a new listing appears", async () => {
+    let listed = [{ id: "btc" }];
+    const fetchFn = (async (input: RequestInfo | URL) => Response.json({ data: new URL(String(input)).pathname.endsWith("/markets") ? listed : [] })) as typeof fetch;
+    const api = new RealIndexer("https://example.test", fetchFn);
+    const first = await loadDataset(api, NOW - 60_000, null);
+    listed = [{ id: "btc" }, { id: "nvda" }];
+    expect((await loadDataset(api, NOW, first)).markets).toHaveLength(2);
+  });
+});
+
+describe("when the API fails", () => {
+  const tickers = () => Response.json({ data: [] });
+  it("asks again after a 503 or a lost connection", async () => {
+    const answers = [() => new Response("", { status: 503 }), () => Promise.reject(new TypeError("Failed to fetch")), tickers];
+    const api = new RealIndexer("https://example.test", (async () => answers.shift()!()) as typeof fetch);
+    await expect(api.tickers()).resolves.toEqual([]);
+    expect(answers).toHaveLength(0);
+  });
+  it("does not repeat a bad request or a query timeout", async () => {
+    for (const status of [400, 404, 504]) {
+      let calls = 0;
+      const api = new RealIndexer("https://example.test", (async () => ((calls += 1), new Response("", { status }))) as typeof fetch);
+      await expect(api.tickers()).rejects.toThrow(String(status));
+      expect(calls).toBe(1);
+    }
+  });
+  it("reads every page of a market's open positions", async () => {
+    const pages = [{ data: [{ account_id: "a", direction: "Long", size: "1" }], pagination: { next_cursor: "2" } }, { data: [{ account_id: "b", direction: "Short", size: "2" }], pagination: { next_cursor: null } }];
+    const api = new RealIndexer("https://example.test", (async () => Response.json(pages.shift())) as typeof fetch);
+    expect((await api.livePositions("btc")).map((item) => item.direction)).toEqual(["Long", "Short"]);
+  });
+  it("knows when the live window is incomplete", async () => {
+    const { api } = fakeIndexer();
+    const data = await loadDataset(api, NOW, null);
+    expect(coversWindow(data)).toBe(true);
+    expect(coversWindow({ ...data, coverage: { ...data.coverage, fromMs: NOW - 8 * HOUR_MS } })).toBe(false);
   });
 });

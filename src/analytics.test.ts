@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DAY_MS, HOUR_MS, buildMarketRows, flowBucket, longShortAccounts, marketFlow, rankRows, squarify, totals, tradeFlow, volumeShare } from "./analytics";
 import { toPage } from "./api";
-import { demoDataset } from "./mock";
 import type { MarketTicker, Trade } from "./types";
 
 const NOW = 1_800_000_000_000;
@@ -134,14 +133,5 @@ describe("toPage", () => {
     expect(toPage([1])).toEqual({ data: [1], next_cursor: null });
     expect(toPage({ data: [1], pagination: { next_cursor: "x" } })).toEqual({ data: [1], next_cursor: "x" });
     expect(toPage({ data: [1], next_cursor: "" })).toEqual({ data: [1], next_cursor: null });
-  });
-});
-
-describe("demo dataset", () => {
-  it("produces sorted trades within the 24h window", () => {
-    const data = demoDataset(NOW);
-    expect(data.trades.length).toBeGreaterThan(1000);
-    expect(data.trades.every((item, index, list) => index === 0 || list[index - 1].created_at_ms <= item.created_at_ms)).toBe(true);
-    expect(data.trades[0].created_at_ms).toBeGreaterThanOrEqual(NOW - DAY_MS);
   });
 });
